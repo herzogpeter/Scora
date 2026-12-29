@@ -13,10 +13,13 @@ from . import audio
 from .arrangement import Arrangement, arrange
 from .ensemble import EnsembleScore, from_aria, uid
 from .music import Project
+from .profiles import tracks
 
 router = APIRouter(prefix="/api/ensemble")
 lock = threading.Lock()
-AUDIO = ("audio.wav", "drums.wav", "bass.wav", "other.wav", "vocals.wav")
+AUDIO = ("audio.wav", "drums.wav", "bass.wav", "other.wav", "vocals.wav") + tuple(
+    f"part-{t.id}.wav" for t in tracks("orchestra")
+)
 MEDIA = (*AUDIO, "spectrum.png", "peaks.json")
 
 

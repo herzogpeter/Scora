@@ -18,6 +18,10 @@ export function EnsembleAudio({ ctx }: { ctx: EnsembleContext }) {
   const { score, index, track, warn } = ctx
   const bars = score.bars,
     bar = bars[index]
+  function sourceName(name: string) {
+    const id = name.match(/^part-([a-zA-Z0-9_-]+)\.wav$/)?.[1]
+    return id ? (score.tracks.find((t) => t.id === id)?.name ?? id) : labels[name]
+  }
   const media = 'ensemble/media/' + score.id + '/'
   const src = '/api/' + media
   const player = useRef<HTMLAudioElement>(null)
@@ -100,7 +104,8 @@ export function EnsembleAudio({ ctx }: { ctx: EnsembleContext }) {
     const ctrl = new AbortController()
     json<string[]>('ensemble/sources/' + score.id, { signal: ctrl.signal })
       .then((data) => {
-        if (!ctrl.signal.aborted) list(data.filter((name) => Object.hasOwn(labels, name)))
+        if (!ctrl.signal.aborted)
+          list(data.filter((name) => Object.hasOwn(labels, name) || /^part-[a-zA-Z0-9_-]+\.wav$/.test(name)))
       })
       .catch(() => {})
     json<number[]>(media + 'peaks.json', { signal: ctrl.signal })
@@ -266,15 +271,15 @@ export function EnsembleAudio({ ctx }: { ctx: EnsembleContext }) {
       <div className="ens-audio-row">
         {sources.length > 1 && (
           <select
-            className="ens-source"
+            className={score.profile === 'orchestra' ? 'ens-source ens-orchestra-source' : 'ens-source'}
             aria-label="Recording source"
-            title="Solo an estimated stem. The waveform and spectrum show the full mix."
+            title="Listen to one part. The waveform and spectrum show the full mix."
             value={source}
             onChange={(e) => switchSource(e.target.value)}
           >
             {sources.map((name) => (
               <option key={name} value={name}>
-                {labels[name]}
+                {sourceName(name)}
               </option>
             ))}
           </select>
@@ -368,7 +373,7 @@ export function EnsembleAudio({ ctx }: { ctx: EnsembleContext }) {
           {chart}
           {source !== 'audio.wav' && (
             <text textAnchor="end" x={990} y={144} fill="#fff" fontSize="11">
-              Full mix · Listening to {labels[source]}
+              Full mix · Listening to {sourceName(source)}
             </text>
           )}
           <path d={'M' + (1000 * (seconds - left)) / width + ' 0v150'} stroke="white" strokeWidth={1.3} />

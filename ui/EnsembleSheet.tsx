@@ -84,11 +84,11 @@ export function EnsembleSheet({
 }) {
   const ref = useRef<HTMLDivElement>(null)
   useEffect(() => {
-    if (selected)
-      ref.current
-        ?.querySelector('[aria-pressed="true"]')
-        ?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
-  }, [selected])
+    const target = ref.current?.querySelector(
+      selected ? '[aria-pressed="true"]' : '[data-current-staff] rect'
+    )
+    target?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+  }, [selected, current])
   const [available] = useSize(ref)
   const len = lengthOf(bar.meter)
   const flat = /^(?:[A-G]b |F major|[CDFG] minor)/.test(bar.key)
@@ -144,6 +144,7 @@ export function EnsembleSheet({
               <g
                 role="button"
                 tabIndex={0}
+                data-current-staff={current === track.id ? '' : undefined}
                 aria-label={'Select staff ' + track.name}
                 onClick={() => select(track.id)}
                 onKeyDown={(e) => activate(e, () => select(track.id))}

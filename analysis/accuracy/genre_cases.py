@@ -198,6 +198,55 @@ def _band(staves, lead, backing, bass, pitches):
     return Probe(6, tuple(parts), cases)
 
 
+SECTIONS = {
+    "woodwinds": ("fl", "ob", "cl", "bn"),
+    "brass": ("hn", "tp", "tb", "tuba"),
+    "timpani": ("timp",),
+    "harp": ("hp",),
+    "strings": ("vn1", "vn2", "va", "vc", "db"),
+}
+
+
+def _orchestra():
+    """Concert pitches. Capture register ambiguity separately from simultaneous density."""
+    parts = tuple(part for group in SECTIONS.values() for part in group)
+    colors = dict(fl="flute", ob="reed", cl="reed", bn="reed", timp="kettle", hp="pluck")
+    colors.update(dict.fromkeys(SECTIONS["brass"], "brass"))
+    colors.update(dict.fromkeys(SECTIONS["strings"], "bowed"))
+
+    def tone(part, pitch, start=0.5, duration=2.5):
+        return Pulse(part, pitch, start, duration, colors[part])
+
+    cases = {}
+    for name, pitches in [
+        ("woodwinds", [86, 72, 61, 45]),
+        ("brass", [58, 74, 49, 31]),
+        ("strings", [82, 70, 59, 43, 33]),
+    ]:
+        cases[name] = [
+            tone(part, pitch, i * 0.75, 0.75)
+            for i, (part, pitch) in enumerate(zip(SECTIONS[name], pitches, strict=True))
+        ]
+    cases["pitched attacks"] = [
+        tone("hp", 74, 0, 1),
+        tone("timp", 41, 1, 1),
+        tone("hp", 48, 2, 1.5),
+        tone("timp", 48, 2.5, 1),
+    ]
+    cases["octave doubling"] = [tone("fl", 84), tone("vn1", 72), tone("bn", 48), tone("db", 36)]
+    cases["unison"] = [tone("tp", 70), tone("vn2", 70), tone("ob", 78), tone("vc", 44)]
+    cases["register exchange"] = [
+        tone(part, 65, i, 1) for i, part in enumerate(("cl", "hn", "va", "ob"))
+    ]
+    cases["low overlap"] = [
+        tone(part, pitch, i * 0.5, 2.25)
+        for i, (part, pitch) in enumerate([("tuba", 36), ("db", 41), ("bn", 45), ("tb", 49)])
+    ]
+    pitches = [88, 79, 63, 50, 57, 73, 46, 34, 41, 67, 83, 76, 60, 53, 29]
+    cases["tutti"] = [tone(part, pitch) for part, pitch in zip(parts, pitches, strict=True)]
+    return Probe(8, parts, cases)
+
+
 PROBES = {
     "solo": _solo(),
     "piano": _piano(),
@@ -210,6 +259,7 @@ PROBES = {
     "jazz": _band("reed keys db kit", "reed", "keys", "db", (69, 60, 41)),
     "electronic": _band("synth pad sub kit", "synth", "pad", "sub", (79, 64, 32)),
     "folk": _band("lead vn1 gtr", "lead", "vn1", "gtr", (74, 62, 45)),
+    "orchestra": _orchestra(),
 }
 
 
@@ -245,6 +295,13 @@ def signal(pulse, size):
     env *= np.minimum(1, (size / SR - t) / 0.032)
     if struck:
         env *= np.exp(-1.6 * t)
+    if pulse.shape == "kettle":
+        # Damped, approximately harmonic membrane modes with a brief attack.
+        env = np.minimum(1, t / 0.003) * np.minimum(1, (size / SR - t) / 0.05)
+        return env * sum(
+            a * np.sin(phase * ratio) * np.exp(-ratio * t * 2)
+            for ratio, a in [(1, 1), (1.51, 0.55), (2.04, 0.36), (2.46, 0.15)]
+        )
     if pulse.shape in {"pluck", "drive"}:
         env = np.minimum(1, t / 0.004) * np.minimum(1, (size / SR - t) / 0.025) * np.exp(-3 * t)
     if pulse.shape == "pad":
@@ -256,6 +313,10 @@ def signal(pulse, size):
         amp = k ** (-1.15 if struck else -1.45)
         if pulse.shape == "bowed":
             amp = k**-0.92
+        if pulse.shape == "flute":
+            amp = k**-2.5
+        if pulse.shape == "brass":
+            amp = k**-0.78 * np.minimum(1, t / (k * 0.012))
         if pulse.shape in {"pulse", "reed"}:
             amp = (1 if k % 2 else 0.32 if pulse.shape == "reed" else 0) / k
         if pulse.shape == "sub" and k > 1:
@@ -272,8 +333,9 @@ def signal(pulse, size):
     return env * components
 
 
-def fixture(probe):
+def _render(probe, isolated=False):
     audio = np.zeros(2 * SR * len(probe.cases))
+    stems = {part: np.zeros_like(audio) for part in probe.staves} if isolated else {}
     labels = []
     for bar, events in enumerate(probe.cases.values()):
         for pulse in events:
@@ -281,16 +343,37 @@ def fixture(probe):
             if not 0 <= t < end <= 4:
                 raise ValueError("Keep each test pulse within its own bar.")
             begin, stop = [round((4 * bar + beat) * SR / 2) for beat in (t, end)]
-            audio[begin:stop] += signal(pulse, stop - begin)
+            tone = signal(pulse, stop - begin)
+            audio[begin:stop] += tone
+            if isolated:
+                stems[pulse.staff][begin:stop] += tone
             labels.append((bar, t, pulse.pitch, probe.staves.index(pulse.staff), pulse.duration))
-    pcm = np.rint(audio * (28000 / np.max(np.abs(audio)))).astype("<i2")
-    return pcm.astype("float32") / 32768, labels
+    # Apply the mix gain to each aligned stem, preserving relative levels and silence.
+    gain = 28000 / np.max(np.abs(audio))
+
+    def pcm(y):
+        return np.rint(y * gain).astype("<i2").astype("float32") / 32768
+
+    return pcm(audio), labels, {part: pcm(y) for part, y in stems.items()}
 
 
-def measure(profile, probe, decode):
-    waveform, ref = fixture(probe)
-    checksum = hashlib.sha256(waveform.astype("<f4", copy=False).tobytes()).hexdigest()
-    output = decode(waveform, profile, **CLOCK)
+def fixture(probe):
+    waveform, ref, _ = _render(probe)
+    return waveform, ref
+
+
+def _checksum(y):
+    return hashlib.sha256(y.astype("<f4", copy=False).tobytes()).hexdigest()
+
+
+def measure(profile, probe, decode, *, isolated=False):
+    waveform, ref, stems = _render(probe, isolated)
+    checksum = _checksum(waveform)
+    stem_hashes = {part: _checksum(y) for part, y in stems.items()}
+    if isolated:
+        output = decode(waveform, profile, **CLOCK, isolated=lambda part_id: stems[part_id])
+    else:
+        output = decode(waveform, profile, **CLOCK)
     if tuple(t.id for t in output.tracks) != probe.staves:
         raise ValueError(f"Check expected staff order for {profile}.")
     est = written_events(output)
@@ -298,7 +381,7 @@ def measure(profile, probe, decode):
     def subset(index, key):
         return compare_events((e for e in ref if e[index] == key), (e for e in est if e[index] == key))
 
-    return dict(
+    result = dict(
         scope="Synthetic diagnostic signals only. Known tempo, meter and tuning. No human edits.",
         input_sha256=checksum,
         encoding="Mono little-endian float32",
@@ -310,9 +393,34 @@ def measure(profile, probe, decode):
         by_staff={name: subset(3, i)["exact"] for i, name in enumerate(probe.staves)},
         by_case={name: subset(0, i) for i, name in enumerate(probe.cases)},
     )
+    if isolated:
+        result.update(
+            scope="Synthetic diagnostic signals with aligned, staff-labeled stems supplied. "
+            "Known tempo, meter and tuning. No automatic source separation or human edits.",
+            stems_sha256=stem_hashes,
+        )
+    if profile == "orchestra":
+        # Collapse staff identity only inside each section, retaining unison multiplicities.
+        section_ids = {part: name for name, parts in SECTIONS.items() for part in parts}
+
+        def section(events, name=None):
+            return [
+                (bar, t, pitch, section_ids[probe.staves[staff]], d)
+                for bar, t, pitch, staff, d in events
+                if name is None or section_ids[probe.staves[staff]] == name
+            ]
+
+        result["section_exact"] = compare_events(section(ref), section(est))["exact"]
+        result["by_section"] = {
+            name: compare_events(section(ref, name), section(est, name))["exact"] for name in SECTIONS
+        }
+    return result
 
 
 def run(phase):
     from server.recognition import decode
 
-    return {name: measure(name, p, decode) for name, p in PROBES.items() if phase >= p.first_phase}
+    results = {name: measure(name, p, decode) for name, p in PROBES.items() if phase >= p.first_phase}
+    if phase == 8:
+        results["orchestra_isolated"] = measure("orchestra", PROBES["orchestra"], decode, isolated=True)
+    return results

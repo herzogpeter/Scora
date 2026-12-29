@@ -1,15 +1,81 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { AudioLines, FileAudio } from 'lucide-react'
-import type { Profile, EnsembleScore } from './ensembleTypes'
+import type { Profile, EnsembleScore, Track } from './ensembleTypes'
 import { json, keys } from './model'
 import './ensembleAudio.css'
 
+const acceptedAudio = 'audio/*,video/*,.aif,.aiff,.flac,.ogg,.m4a'
 type Decoders = { profiles: string[]; demucs: boolean; split: string[] }
 type Progress = { percent: number; message: string; error?: string; score?: EnsembleScore }
 type Props = {
   profiles: Profile[]
   busy: boolean
   launch: (fn: () => Promise<EnsembleScore>) => Promise<void>
+}
+function OrchestraParts({
+  tracks,
+  parts,
+  change,
+}: {
+  tracks: Track[]
+  parts: string[]
+  change: (ids: string[]) => void
+}) {
+  const groups = [
+    { name: 'Woodwinds', families: ['woodwind'] },
+    { name: 'Brass', families: ['brass'] },
+    { name: 'Timpani & harp', families: ['other'] },
+    { name: 'Strings', families: ['strings', 'bass'] },
+  ]
+  return (
+    <fieldset className="ens-orchestra">
+      <legend>Instruments in this recording</legend>
+      <div className="ens-presets">
+        <button type="button" onClick={() => change(tracks.map((t) => t.id))}>
+          Full orchestra
+        </button>
+        <button type="button" onClick={() => change([])}>
+          Clear all
+        </button>
+        <span aria-live="polite">
+          {parts.length
+            ? parts.length + ' of ' + tracks.length + ' selected'
+            : 'Select at least one instrument'}
+        </span>
+      </div>
+      <p>
+        Choose a section to start with just those parts. Add or remove instruments to match the recording.
+      </p>
+      <div className="ens-sections">
+        {groups.map(({ name, families }) => {
+          const section = tracks.filter((t) => families.includes(t.family))
+          return (
+            <div key={name}>
+              <button
+                type="button"
+                title={'Select only ' + name.toLowerCase()}
+                onClick={() => change(section.map((t) => t.id))}
+              >
+                {name}
+              </button>
+              {section.map((t) => (
+                <label key={t.id}>
+                  <input
+                    type="checkbox"
+                    checked={parts.includes(t.id)}
+                    onChange={(e) =>
+                      change(e.target.checked ? [...parts, t.id] : parts.filter((id) => id !== t.id))
+                    }
+                  />
+                  {t.name}
+                </label>
+              ))}
+            </div>
+          )
+        })}
+      </div>
+    </fieldset>
+  )
 }
 export function EnsembleImport({ profiles, busy, launch }: Props) {
   const [decoders, load] = useState<Decoders>()
@@ -19,6 +85,9 @@ export function EnsembleImport({ profiles, busy, launch }: Props) {
   const [title, name] = useState('')
   const [chosen, select] = useState('')
   const [separate, split] = useState(false)
+  const [parts, changeParts] = useState<string[]>()
+  const [isolated, setIsolated] = useState(false)
+  const [stems, attach] = useState<Record<string, File>>({})
   useEffect(() => {
     json<Decoders>('ensemble/decoders')
       .then(load)
@@ -26,19 +95,28 @@ export function EnsembleImport({ profiles, busy, launch }: Props) {
   }, [])
   const available = profiles.filter((p) => decoders?.profiles.includes(p.id))
   const profile = available.find((p) => p.id === chosen) ?? available[0]
+  const orchestra = profile?.id === 'orchestra'
+  // Preserve orchestral score order independently of the order of clicks.
+  const picked = orchestra ? profile.tracks.map((t) => t.id).filter((id) => !parts || parts.includes(id)) : []
+  const useIsolated = orchestra && isolated
+  const unfilled = useIsolated ? picked.filter((id) => !stems[id]?.size).length : 0
+  const missing = orchestra && (!picked.length || unfilled > 0)
   const canSplit = Boolean(profile && decoders?.split.includes(profile.id))
   function send(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
-    if (!profile || !file || busy) return
+    if (!profile || !file || busy || missing) return
     const form = new FormData(e.currentTarget)
     form.set('file', file)
     form.set('profile', profile.id)
+    if (orchestra) form.set('parts', JSON.stringify(picked))
+    if (useIsolated) for (const id of picked) form.append('isolated', stems[id])
     form.set('title', title.trim() || 'Untitled recording')
     form.set('split', String(!!(separate && canSplit && decoders?.demucs)))
     form.set('align', String(form.has('align')))
     if (!form.get('bpm')) form.set('bpm', '0')
     void launch(async () => {
-      if (file.size > 1024 ** 3) throw Error('Choose a recording up to 1 GiB.')
+      const extra = useIsolated ? picked.reduce((total, id) => total + stems[id].size, 0) : 0
+      if (file.size + extra > 1024 ** 3) throw Error('Choose recordings totaling up to 1 GiB.')
       report({ percent: 0, message: 'Opening recording…' })
       try {
         const { id } = await json<{ id: string }>('ensemble/import', { method: 'POST', body: form })
@@ -82,10 +160,11 @@ export function EnsembleImport({ profiles, busy, launch }: Props) {
                 <input
                   aria-label="Choose ensemble recording"
                   type="file"
-                  accept="audio/*,video/*,.aif,.aiff,.flac,.ogg,.m4a"
+                  accept={acceptedAudio}
                   onChange={(e) => {
                     const f = e.target.files?.[0]
                     if (f) {
+                      if (file) attach({})
                       choose(f)
                       name(f.name.replace(/\.[^.]+$/, '').slice(0, 140))
                     }
@@ -103,8 +182,59 @@ export function EnsembleImport({ profiles, busy, launch }: Props) {
               </label>
             </div>
             <p>
-              {profile?.description} {profile?.tracks.map((t) => t.name).join(' · ')}
+              {profile?.description} {!orchestra && profile?.tracks.map((t) => t.name).join(' · ')}
             </p>
+            {orchestra && (
+              <>
+                <OrchestraParts tracks={profile.tracks} parts={picked} change={changeParts} />
+                <div className="ens-stems">
+                  <label className="ens-stems-switch">
+                    <input
+                      type="checkbox"
+                      checked={isolated}
+                      onChange={(e) => setIsolated(e.target.checked)}
+                    />
+                    Use separate recordings for every selected part
+                  </label>
+                  {isolated && (
+                    <>
+                      <p>
+                        Choose the full mix above for timing. Include leading silence so each part starts with
+                        the mix and matches its length within 80 ms. The combined upload limit is 1 GiB.
+                      </p>
+                      <div className="ens-stem-files">
+                        {profile.tracks
+                          .filter((t) => picked.includes(t.id))
+                          .map((t) => (
+                            <label key={t.id} className="outlined lib-file">
+                              <b>{t.name}</b>
+                              <span title={stems[t.id]?.name}>{stems[t.id]?.name ?? 'Choose file'}</span>
+                              <input
+                                type="file"
+                                aria-label={t.name + ' recording'}
+                                accept={acceptedAudio}
+                                onChange={(e) => {
+                                  const upload = e.target.files?.[0]
+                                  if (upload) attach((old) => ({ ...old, [t.id]: upload }))
+                                  e.target.value = ''
+                                }}
+                              />
+                            </label>
+                          ))}
+                      </div>
+                      {picked.length > 0 && (
+                        <p role="status">
+                          {unfilled
+                            ? unfilled + ' missing part ' + (unfilled === 1 ? 'recording' : 'recordings')
+                            : 'All parts attached'}
+                          {!file && ' · Full mix required'}
+                        </p>
+                      )}
+                    </>
+                  )}
+                </div>
+              </>
+            )}
             <div className="lib-form ens-import-options">
               <label>
                 Key
@@ -159,7 +289,7 @@ export function EnsembleImport({ profiles, busy, launch }: Props) {
                   {decoders?.demucs ? 'Separate with Demucs' : 'Install Demucs for separation'}
                 </label>
               )}
-              <button className="primary end" disabled={!file || !profile} type="submit">
+              <button className="primary end" disabled={!file || !profile || missing} type="submit">
                 <AudioLines /> Transcribe
               </button>
             </div>

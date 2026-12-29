@@ -217,7 +217,15 @@ header {
 header > .divider {
   height: 26px;
 }
+.studio > header > .popup {
+  min-width: 0;
+}
+.studio > header > .header-actions,
+.studio > header > .saved {
+  flex-shrink: 0;
+}
 .project-select {
+  max-width: 100%;
   font-size: 15px;
   font-weight: 530;
   letter-spacing: -0.018em;

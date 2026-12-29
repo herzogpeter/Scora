@@ -24,6 +24,7 @@ from server.profiles import tracks
         ("jazz", 38),
         ("electronic", 38),
         ("folk", 19),
+        ("orchestra", 48),
     ],
 )
 def test_fixture_independent_and_reproducible(name, count):
@@ -41,7 +42,7 @@ def test_fixture_independent_and_reproducible(name, count):
     assert not np.any(y[~occupied])
 
 
-@pytest.mark.parametrize("name", ["chamber", "satb", "renaissance", "romantic"])
+@pytest.mark.parametrize("name", ["chamber", "satb", "renaissance", "romantic", "orchestra"])
 def test_doubling_keeps_independent_labels(name):
     probe = cases.PROBES[name]
     _, ref = cases.fixture(probe)
@@ -95,8 +96,69 @@ def test_per_profile_scoring_accounts_for_unmatched_notes():
     assert result["estimated_bars"] > result["expected_bars"]
 
 
+def test_orchestra_independent_registers_and_sections():
+    probe = cases.PROBES["orchestra"]
+    assert probe.first_phase == 8
+    instruments = {t.id: t for t in tracks("orchestra")}
+    assert len(instruments) == len(probe.cases["tutti"]) == 15
+    assert {p.staff for p in probe.cases["tutti"]} == set(instruments)
+    for group in probe.cases.values():
+        for p in group:
+            assert instruments[p.staff].low <= p.pitch <= instruments[p.staff].high
+
+    def decode(y, profile, **settings):
+        # The first flute is placed on the oboe. The oboe is misassigned across sections.
+        bar = Measure(
+            notes=[
+                EnsembleNote(track="ob", pitch=86, start=0, duration=0.75),
+                EnsembleNote(track="tp", pitch=72, start=0.75, duration=0.75),
+            ]
+        )
+        return EnsembleScore(tracks=tracks(profile), bars=[bar])
+
+    result = cases.measure("orchestra", probe, decode)
+    assert result["exact"]["matched"] == 0
+    assert result["onset_without_part"]["matched"] == 2
+    by_section = result["by_section"]
+    assert by_section["woodwinds"]["matched"] == 1
+    assert by_section["woodwinds"]["precision"] == 1
+    assert by_section["woodwinds"]["recall"] == 1 / 14
+    assert result["section_exact"]["f1"] == 2 / 50
+    assert by_section["brass"]["precision"] == 0
+    assert sum(v["estimated"] for v in by_section.values()) == 2
+    assert sum(v["reference"] for v in by_section.values()) == 48
+
+
+def test_supplied_stems_share_the_mix_clock_gain_and_reference():
+    probe = cases.PROBES["orchestra"]
+    mix, ref = cases.fixture(probe)
+
+    def decode(y, profile, *, isolated, **settings):
+        assert profile == "orchestra" and settings == cases.CLOCK
+        np.testing.assert_array_equal(y, mix)
+        combined = np.zeros_like(y)
+        for i, part in enumerate(probe.staves):
+            stem = isolated(part)
+            assert stem.shape == y.shape and stem.dtype == np.float32
+            active = np.zeros_like(y, dtype=bool)
+            for bar, t, _, staff, d in ref:
+                if staff == i:
+                    a, b = [round((bar * 4 + x) * cases.SR / 2) for x in (t, t + d)]
+                    active[a:b] = True
+                    assert np.any(stem[a:b])
+            assert not np.any(stem[~active])
+            combined += stem
+        # Each independently quantized channel can contribute half an integer PCM unit.
+        np.testing.assert_allclose(combined, y, rtol=0, atol=(len(probe.staves) + 1) / 65536)
+        return EnsembleScore(tracks=tracks(profile), bars=[Measure()])
+
+    result = cases.measure("orchestra", probe, decode, isolated=True)
+    assert set(result["stems_sha256"]) == set(probe.staves)
+    assert result["exact"]["reference"] == len(ref)
+
+
 def test_profile_probes_run_production_decoder():
-    result = cases.run(6)
+    result = cases.run(8)
     assert set(result) == {
         "solo",
         "piano",
@@ -109,11 +171,15 @@ def test_profile_probes_run_production_decoder():
         "jazz",
         "electronic",
         "folk",
+        "orchestra",
+        "orchestra_isolated",
     }
+    assert result["orchestra_isolated"]["input_sha256"] == result["orchestra"]["input_sha256"]
     json.dumps(result, allow_nan=False)
     for name, values in result.items():
         exact = values["exact"]
-        assert exact["reference"] == sum(len(c) for c in cases.PROBES[name].cases.values())
+        probe = cases.PROBES[name.removesuffix("_isolated")]
+        assert exact["reference"] == sum(len(c) for c in probe.cases.values())
         assert exact["estimated"] > 0
         assert (
             0

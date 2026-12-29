@@ -11,7 +11,7 @@ from .profiles import tracks
 
 LINES = ["chamber", "satb", "renaissance", "romantic"]
 BAND = ["pop", "rock", "jazz", "folk", "electronic"]
-PROFILES = ["piano", "solo", *LINES, *BAND]
+PROFILES = ["piano", "solo", *LINES, *BAND, "orchestra"]
 SPLIT = BAND
 
 
@@ -77,7 +77,26 @@ def write_events(bars, hits, division):
             a = endpoint
 
 
-def recognize(y, profile, tuning, progress, stereo, split, folder):
+def instrumentation(profile, selection=None):
+    """Validate the roster before queuing work, and always preserve score order."""
+    if profile not in PROFILES:
+        raise ValueError("Unsupported recording profile.")
+    roster = tracks(profile)
+    if selection is None:
+        return roster
+    if (
+        profile != "orchestra"
+        or not isinstance(selection, list)
+        or not 1 <= len(selection) <= len(roster)
+        or any(not isinstance(k, str) for k in selection)
+        or len(set(selection)) != len(selection)
+        or not set(selection) <= {t.id for t in roster}
+    ):
+        raise ValueError("Choose one or more different instruments from the orchestral roster.")
+    return [t for t in roster if t.id in selection]
+
+
+def recognize(y, profile, tuning, progress, stereo, split, folder, roster):
     from .keyboard import detect
 
     if profile in BAND:
@@ -90,11 +109,46 @@ def recognize(y, profile, tuning, progress, stereo, split, folder):
         return band.detect(y, tuning, profile, stereo, separated, progress)
     frames = audio.predict(y, tuning, progress, 8, 75)
     progress(76, "Tracking attacks and assigning staves")
+    if profile == "orchestra":
+        from . import orchestral
+
+        return orchestral.detect(frames, y, tuning, roster, stereo)
     if profile in LINES:
         from . import lines
 
         return lines.detect(frames, y, tuning, profile, stereo)
     return detect(frames, y, tuning, profile)
+
+
+def separate_tracks(isolated, roster, tuning, length, progress, folder):
+    """Decode one synchronized performance per staff, retaining doubles and divisi."""
+    from dataclasses import replace
+
+    from .keyboard import candidates
+
+    hits = []
+    step = 79 / len(roster)
+    for i, track in enumerate(roster):
+        signal = isolated(track.id)
+        if signal.ndim != 1 or abs(len(signal) - length) > audio.SR * 0.08:
+            raise ValueError(f"{track.name} must start with the mix and match its length within 80 ms.")
+        if len(signal) < length:
+            signal = np.pad(signal, (0, length - len(signal)))
+        signal = signal[:length]
+        if folder:
+            audio.save_wav(folder / ("part-" + track.id + ".wav"), signal)
+
+        def update(percent, message, name=track.name):
+            progress(percent, f"{name} · {message}")
+
+        frames = audio.predict(signal, tuning, update, 8 + i * step, 8 + (i + 1) * step)
+        hits.extend(
+            replace(hit, track=track.id)
+            for hit in candidates(frames, signal, tuning)
+            if track.low <= hit.pitch <= track.high
+        )
+        del frames, signal
+    return hits
 
 
 def decode(
@@ -112,31 +166,38 @@ def decode(
     folder=None,
     stereo=None,
     split=False,
+    parts=None,
+    isolated=None,
     progress=lambda *_: None,
 ):
     if profile not in PROFILES or not 1 <= subdivision <= 32 or (split and profile not in SPLIT):
         raise ValueError("Choose a supported transcription profile and grid.")
+    roster = instrumentation(profile, parts)
     bpm = bpm or audio.estimate_bpm(y)
     template = Measure(meter=meter, bpm=bpm, key=key)
     bars = _bars(y, template, first, align)
-    hits = recognize(y, profile, tuning, progress, stereo, split, folder)
+    if isolated is not None:
+        if profile != "orchestra":
+            raise ValueError("Choose the orchestral profile for individual tracks.")
+        hits = separate_tracks(isolated, roster, tuning, len(y), progress, folder)
+    else:
+        hits = recognize(y, profile, tuning, progress, stereo, split, folder, roster)
     progress(90, "Writing measures and ties")
     write_events(bars, hits, subdivision)
     if profile in BAND:
         from .ensemble_harmony import infer
         from .frets import positions
 
-        parts = tracks(profile)
-        positions(bars, parts)
+        positions(bars, roster)
         for b in bars:
-            b.chords = infer(b, parts)
+            b.chords = infer(b, roster)
     return EnsembleScore.model_validate(
         dict(
             title=title,
             profile=profile,
             audio=True,
             tuning=tuning,
-            tracks=tracks(profile),
+            tracks=roster,
             bars=[b.model_dump() for b in bars],
         )
     )

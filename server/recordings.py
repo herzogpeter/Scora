@@ -1,5 +1,6 @@
 """Queue one local analysis at a time. Publish only fully validated scores."""
 
+import json
 import logging
 import shutil
 import subprocess
@@ -9,7 +10,7 @@ from tempfile import TemporaryDirectory
 
 import imageio_ffmpeg
 import numpy as np
-from fastapi import APIRouter, Form, HTTPException, UploadFile
+from fastapi import APIRouter, File, Form, HTTPException, UploadFile
 
 from . import audio, recognition, studio
 from .ensemble import Measure, uid
@@ -59,6 +60,7 @@ def pcm(folder):
     if not 0.25 <= target.stat().st_size / (audio.SR * 8) <= 1800:
         raise ValueError("Choose a recording between 0.25 seconds and 30 minutes.")
     stereo = np.fromfile(target, dtype="float32").reshape(-1, 2)
+    target.unlink()
     y = stereo.mean(axis=1)
     if not np.isfinite(stereo).all() or np.max(abs(y)) < 1e-5:
         raise ValueError("No audible signal found.")
@@ -73,6 +75,14 @@ def analyze(pid, tmp, opts):
         folder = Path(tmp.name)
         update(2, "Reading audio")
         y, stereo = pcm(folder)
+
+        def read_track(part_id):
+            signal, _ = pcm(folder / part_id)
+            return signal
+
+        if opts.pop("multitrack", False):
+            opts["isolated"] = read_track
+            stereo = None
         update(5, "Locating measures")
         p = recognition.decode(y, **opts, folder=folder, stereo=stereo, progress=update)
         if not any(b.notes for b in p.bars):
@@ -106,6 +116,8 @@ def upload(
     first: float = Form(0, ge=0, le=1800),
     align: bool = Form(False),
     split: bool = Form(False),
+    parts: str = Form("", max_length=512),
+    isolated: list[UploadFile] | None = File(None),
 ):
     try:
         Measure(meter=meter, key=key)
@@ -117,12 +129,28 @@ def upload(
         or (split and (profile not in recognition.SPLIT or not audio.MODEL.is_file()))
     ):
         raise HTTPException(422, "Check the selected profile, tempo and separation model.")
-    if file.size and file.size > LIMIT:
-        raise HTTPException(413, "Choose a file up to 1 GiB.")
+    try:
+        selection = json.loads(parts) if parts else None
+        if parts and selection is None:
+            raise ValueError
+        recognition.instrumentation(profile, selection)
+    except ValueError:
+        raise HTTPException(422, "Check the orchestral instrumentation.") from None
+    if isolated and (not selection or len(isolated) != len(selection)):
+        raise HTTPException(422, "Include one aligned recording for every selected part.")
+    if (file.size or 0) + sum(f.size or 0 for f in isolated or []) > LIMIT:
+        raise HTTPException(413, "Choose up to 1 GiB of audio in total.")
     tmp = TemporaryDirectory(prefix="scora-import-")
     try:
         with (Path(tmp.name) / "upload").open("wb") as f:
             shutil.copyfileobj(file.file, f)
+        if isolated:
+            for part_id, recording in zip(selection, isolated, strict=True):
+                # Canonical IDs have already been checked against the profile.
+                directory = Path(tmp.name) / part_id
+                directory.mkdir()
+                with (directory / "upload").open("wb") as f:
+                    shutil.copyfileobj(recording.file, f)
         pid = uid()
         for old in list(jobs)[:-63]:
             if "saved" in jobs[old] or "error" in jobs[old]:
@@ -143,6 +171,8 @@ def upload(
                 first=first,
                 align=align,
                 split=split,
+                parts=selection,
+                multitrack=bool(isolated),
             ),
         )
     except Exception:

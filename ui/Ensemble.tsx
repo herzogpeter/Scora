@@ -5,6 +5,7 @@ import { colors, clamp, request, send } from './model'
 import { lengthOf, type EnsembleScore, type EnsembleNote, type Track, type Measure } from './ensembleTypes'
 import { EnsembleSheet, pitchName } from './EnsembleSheet'
 import './ensemble.css'
+import { double, extract, section } from './ensembleSections'
 import { SamplePanel } from './SamplePanel'
 import { loadSamples } from './sampleLibrary'
 import { EnsembleAssist } from './EnsembleAssist'
@@ -262,7 +263,9 @@ export function Ensemble({ initial, onExit, onSave, toolbar, belowToolbar, revie
       setBusy(false)
     }
   }
-  async function download(ext: string) {
+  async function download(value: string) {
+    const [ext, scope = 'all'] = value.split('/')
+    const output = extract(score, track, scope)
     try {
       warn('')
       const blob =
@@ -270,8 +273,8 @@ export function Ensemble({ initial, onExit, onSave, toolbar, belowToolbar, revie
           ? new Blob([JSON.stringify({ ...score, revision: saved.revision }, null, 2)], {
               type: 'application/json',
             })
-          : await (await request('ensemble/export/' + ext, send(score))).blob()
-      saveFile(blob, score.title + '.' + ext)
+          : await (await request('ensemble/export/' + ext, send(output))).blob()
+      saveFile(blob, output.title.replace(/[\\/:*?"<>|]/g, '-') + '.' + ext)
     } catch (e) {
       warn((e as Error).message)
     }
@@ -361,6 +364,20 @@ export function Ensemble({ initial, onExit, onSave, toolbar, belowToolbar, revie
           <option value="mid">MIDI</option>
           <option value="musicxml">MusicXML</option>
           <option value="ly">LilyPond</option>
+          {score.tracks.length > 1 && (
+            <optgroup label={'Staff · ' + track.name}>
+              <option value="mid/staff">Staff MIDI</option>
+              <option value="musicxml/staff">Staff MusicXML</option>
+              <option value="ly/staff">Staff LilyPond</option>
+            </optgroup>
+          )}
+          {score.tracks.some((t) => t.id !== track.id && section(t) === section(track)) && (
+            <optgroup label={'Section · ' + section(track)}>
+              <option value="mid/section">Section MIDI</option>
+              <option value="musicxml/section">Section MusicXML</option>
+              <option value="ly/section">Section LilyPond</option>
+            </optgroup>
+          )}
         </select>
       </header>
       {leave && (
@@ -551,6 +568,36 @@ export function Ensemble({ initial, onExit, onSave, toolbar, belowToolbar, revie
                             <Trash2 />
                           </button>
                         </h2>
+                        {track.family !== 'drums' && score.tracks.length > 1 && (
+                          <label>
+                            Double this note on
+                            <select
+                              value=""
+                              onChange={(e) => {
+                                const target = score.tracks.find((t) => t.id === e.target.value)
+                                if (!target) return
+                                try {
+                                  const { changed, added } = double(score, index, note, target)
+                                  update(changed)
+                                  select(target.id, added.id)
+                                } catch (error) {
+                                  warn((error as Error).message)
+                                }
+                              }}
+                            >
+                              <option value="" disabled>
+                                Choose another staff…
+                              </option>
+                              {score.tracks
+                                .filter((t) => t.id !== track.id && t.family !== 'drums')
+                                .map((t) => (
+                                  <option key={t.id} value={t.id}>
+                                    {t.name}
+                                  </option>
+                                ))}
+                            </select>
+                          </label>
+                        )}
                         <div className="ens-row thirds">
                           <Numeric
                             label="MIDI pitch"

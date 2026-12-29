@@ -104,3 +104,105 @@
     padding-inline: 4px;
   }
 }
+.lib-body .ens-orchestra {
+  margin-top: 16px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  padding: 10px 15px 15px;
+  background: #18191f;
+}
+.ens-orchestra legend {
+  font-size: 13px;
+  padding-inline: 6px;
+}
+.ens-presets {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+.ens-presets span {
+  color: var(--muted);
+  font: 12px var(--mono);
+  margin-left: auto;
+}
+.ens-orchestra button {
+  padding: 5px 9px;
+  font-size: 12px;
+  color: var(--accent);
+  background: #2d2b3c;
+}
+.ens-orchestra button:hover {
+  background: #3f3a56;
+}
+.ens-sections {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(142px, 1fr));
+  margin-top: 12px;
+  gap: 10px;
+}
+.ens-sections button {
+  margin-bottom: 5px;
+}
+.ens-sections label {
+  color: var(--text);
+  display: flex;
+  align-items: center;
+  cursor: pointer;
+  gap: 8px;
+  min-height: 26px;
+}
+.ens-sections input[type='checkbox'] {
+  accent-color: var(--accent);
+  min-height: 0;
+  width: 15px;
+  height: 15px;
+  margin: 0;
+}
+.ens-stems {
+  margin: 14px 0;
+}
+.ens-stems .ens-stems-switch {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  color: var(--text);
+  cursor: pointer;
+}
+.ens-stems-switch input[type='checkbox'] {
+  width: 16px;
+  min-height: 0;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--accent);
+}
+.ens-stems p {
+  margin: 7px 0;
+}
+.ens-stem-files {
+  display: grid;
+  gap: 7px;
+  grid-template-columns: repeat(auto-fit, minmax(245px, 1fr));
+}
+.ens-stem-files .lib-file {
+  min-height: 34px;
+  padding: 6px 9px;
+  justify-content: space-between;
+}
+.ens-stem-files .lib-file:focus-within {
+  outline: 2px solid var(--accent);
+}
+.ens-stem-files b {
+  font-weight: 500;
+  flex: none;
+}
+.ens-stem-files span {
+  color: var(--accent);
+  text-overflow: ellipsis;
+  overflow: hidden;
+  white-space: nowrap;
+}
+.ens .ens-audio-row .ens-orchestra-source {
+  width: 130px;
+}

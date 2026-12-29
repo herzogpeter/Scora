@@ -1,4 +1,4 @@
-SCORA   /   Baroque aria studio   /   Preview 1
+SCORA   /   Baroque and ensemble studio   /   0.2.0
 
 Extract the entire ZIP into a writable folder. The preview runs locally and
 opens in your normal web browser. No GitHub account, Node.js or AI login
@@ -28,6 +28,19 @@ with score playback, edit a note, then try Undo. Export MusicXML or MIDI.
 To try a recording you have permission to use, select Import audio.
 Transcription produces an editable draft. Historical review scores
 describe rule findings. They do not measure transcription accuracy.
+
+TRY ENSEMBLES
+
+Choose Ensembles in the header. Start with a blank score, make a separate
+copy of the current aria, or choose a recording profile and local file.
+For an orchestra, select only the instruments in the mix. If individual
+tracks are available, load them alongside the mix with a common start and
+duration. Listen for missing doublings and check the highlighted notes.
+
+Use Rhythm to edit meter, harmony and timing. Open Parts to change a staff
+or map your own instrumental samples. Play the score or audition a staff.
+Choose Save before leaving. Export JSON to keep all ensemble score fields.
+Keep recordings separately. Samples are stored in this browser.
 
 OPTIONAL FEATURES
 

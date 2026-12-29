@@ -154,13 +154,90 @@ try {
   assert.equal(calls.length, 1)
   console.log('Low confidence navigation, mocked opt-in review, selective merge and undo OK')
   await button('Library').click()
-  await page.getByLabel('Recording profile').selectOption('solo')
+  await page.getByLabel('Musical profile').selectOption('orchestra')
+  await button('Create score').click()
+  const staff = page.getByLabel('Staff', { exact: true })
+  await staff.selectOption('db')
+  await page.waitForFunction(() => {
+    const sheet = document.querySelector('.ens-page')
+    const current = document.querySelector('[data-current-staff] rect')
+    return (
+      sheet.scrollTop > 0 &&
+      current.getBoundingClientRect().bottom <= sheet.getBoundingClientRect().bottom + 1
+    )
+  })
+  assert.equal(await staff.locator('option').count(), 15)
+  await button('Library').click()
+  await page.getByLabel('Recording profile').selectOption('orchestra')
   const source = await page.request.get(process.env.URL + '/api/ensemble/scores')
   const copy = (await source.json()).find((r) => r.tracks === 4)
   const clip = await page.request.get(process.env.URL + '/api/ensemble/media/' + copy.id + '/audio.wav')
-  await page
-    .getByLabel('Choose ensemble recording')
-    .setInputFiles({ name: 'study.wav', mimeType: 'audio/wav', buffer: await clip.body() })
+  const audio = await clip.body()
+  const dataStart = audio.indexOf('data', 36) + 8
+  const excerpt = Buffer.from(audio.subarray(0, dataStart + 6 * audio.readUInt32LE(28)))
+  excerpt.writeUInt32LE(excerpt.length - 8, 4)
+  excerpt.writeUInt32LE(excerpt.length - dataStart, dataStart - 4)
+  const chooseAudio = page.getByLabel('Choose ensemble recording')
+  await chooseAudio.setInputFiles({ name: 'excerpt.wav', mimeType: 'audio/wav', buffer: excerpt })
+  const checks = page.locator('.ens-sections input:checked')
+  assert.equal(await checks.count(), 15)
+  await button('Clear all').click()
+  assert(await button('Transcribe').isDisabled())
+  for (const [section, n] of [
+    ['Brass', 4],
+    ['Woodwinds', 4],
+    ['Timpani & harp', 2],
+    ['Full orchestra', 15],
+    ['Strings', 5],
+  ]) {
+    await button(section).click()
+    assert.equal(await checks.count(), n)
+  }
+  await page.getByLabel('Flute', { exact: true }).check()
+  await page.getByLabel('Violin II', { exact: true }).uncheck()
+  await page.getByLabel('Tempo · BPM').fill('72')
+  await button('Transcribe').click()
+  await page.locator('.ens-title').waitFor({ timeout: 30000 })
+  const order = await staff.locator('option').evaluateAll((options) => options.map((option) => option.value))
+  assert.deepEqual(order, ['fl', 'vn1', 'va', 'vc', 'db'])
+  console.log('Orchestra presets, subset transcription, part order and scroll to staff OK')
+  await button('Library').click()
+  await page.getByLabel('Recording profile').selectOption('orchestra')
+  await button('Clear all').click()
+  await page.getByLabel('Cello', { exact: true }).check()
+  await page.getByLabel('Violin I', { exact: true }).check()
+  await page.getByLabel('Use separate recordings for every selected part').check()
+  const attach = (name) =>
+    page
+      .getByLabel(name + ' recording', { exact: true })
+      .setInputFiles({ name: name + '.wav', mimeType: 'audio/wav', buffer: excerpt })
+  await attach('Cello')
+  assert(await button('Transcribe').isDisabled())
+  await chooseAudio.setInputFiles({ name: 'mix.wav', mimeType: 'audio/wav', buffer: excerpt })
+  assert(await button('Transcribe').isDisabled())
+  await attach('Violin I')
+  await page.getByLabel('Tempo · BPM').fill('72')
+  const submission = page.waitForRequest((r) => r.url().endsWith('/ensemble/import'))
+  await button('Transcribe').click()
+  const body = (await submission).postDataBuffer().toString('latin1')
+  const names = Array.from(body.matchAll(/name="isolated"; filename="([^"]+)"/g), (m) => m[1])
+  assert.deepEqual(names, ['Violin I.wav', 'Cello.wav'])
+  await page.locator('.ens-title').waitFor({ timeout: 30000 })
+  const sourceSelect = page.getByLabel('Recording source')
+  await sourceSelect.selectOption({ label: 'Violin I' })
+  assert.equal(await sourceSelect.inputValue(), 'part-vn1.wav')
+  await button('Play recording').click()
+  await page.waitForFunction(() => document.querySelector('.ens-audio audio').currentTime > 0.25)
+  await sourceSelect.selectOption({ label: 'Cello' })
+  await page.waitForFunction(() => {
+    const a = document.querySelector('.ens-audio audio')
+    return a.src.endsWith('/part-vc.wav') && a.currentTime > 0.25 && !a.paused
+  })
+  await button('Pause recording').click()
+  console.log('Aligned orchestral upload, staff order and stem switching OK')
+  await button('Library').click()
+  await page.getByLabel('Recording profile').selectOption('solo')
+  await chooseAudio.setInputFiles({ name: 'study.wav', mimeType: 'audio/wav', buffer: audio })
   await page.getByLabel('Tempo · BPM').fill('72')
   await button('Transcribe').click()
   await page.locator('.ens-title').waitFor({ timeout: 30000 })
