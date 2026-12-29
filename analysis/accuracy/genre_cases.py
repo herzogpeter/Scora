@@ -64,7 +64,94 @@ def _piano():
     )
 
 
-PROBES = {"solo": _solo(), "piano": _piano()}
+def _quartet(strings=False, staggered=False):
+    """Prescribed hand-offs, crossings and unisons, including ambiguous assignments."""
+    parts = ("vn1", "vn2", "va", "vc") if strings else ("s", "a", "t", "b")
+    shape = "bowed" if strings else "vowel"
+
+    def pulse(i, pitch, start, duration):
+        return Pulse(parts[i], pitch, start, duration, shape)
+
+    cases = {
+        "vertical": [
+            pulse(i, p, 0.5 + (i % 2) * 0.5 if staggered else 0.5, 2)
+            for i, p in enumerate((80, 69, 60, 41) if strings else (74, 65, 57, 43))
+        ],
+        "independent releases": [
+            pulse(i, p, i * 0.5, 3.75 - i * 0.75) for i, p in enumerate((73, 68, 56, 47))
+        ],
+        "shared pitch": [
+            pulse(0, 67, 0.25, 1.25),
+            pulse(1, 67, 1.5, 1.25),
+            pulse(2, 67, 2.75, 1.25),
+            pulse(3, 42, 0.25, 3.5),
+        ],
+        "unison": [pulse(i, p, 0.5, 2.5) for i, p in enumerate((69, 69, 62, 45))],
+        "upper crossing": [
+            pulse(0, 72, 0, 1.5),
+            pulse(1, 64, 0, 1.5),
+            pulse(0, 64, 1.5, 1.5),
+            pulse(1, 72, 1.5, 1.5),
+            pulse(2, 55, 0.25, 3),
+        ],
+        "rearticulation": [
+            pulse(0, 75, 0.5, 3),
+            pulse(3, 40, 0.5, 3),
+            *[pulse(1, 64, 0.5 + i, 1) for i in range(3)],
+        ],
+    }
+    if staggered:
+        cases["delayed entries"] = [
+            pulse(i, p, (3 - i) * 0.75, 1.5) for i, p in enumerate((70, 61, 52, 43))
+        ]
+    return Probe(5, parts, cases)
+
+
+def _romantic():
+    def keys(hand, pitches, start, duration):
+        return [Pulse(hand, p, start, duration, "struck") for p in pitches]
+
+    return Probe(
+        5,
+        ("vn1", "rh", "lh"),
+        {
+            "solo over chord": [
+                Pulse("vn1", 81, 0.25, 3, "bowed"),
+                *keys("rh", [64, 71], 0.5, 2),
+                *keys("lh", [40, 47], 0.5, 2),
+            ],
+            "shared pitch": [
+                Pulse("vn1", 67, 0, 1.5, "bowed"),
+                *keys("rh", [67], 1.5, 1.5),
+                *keys("lh", [39], 0, 3),
+            ],
+            "inverted registers": [
+                Pulse("vn1", 61, 0.5, 2.5, "bowed"),
+                *keys("rh", [76, 82], 0.75, 1),
+                *keys("lh", [52], 1.5, 2),
+            ],
+            "unison": [
+                Pulse("vn1", 73, 0.5, 2, "bowed"),
+                *keys("rh", [66, 73], 0.5, 2),
+                *keys("lh", [44], 0.5, 2),
+            ],
+            "unequal attacks": [
+                *[Pulse("vn1", 70, 0.5 + i, 1, "bowed") for i in range(3)],
+                *keys("rh", [61], 1.25, 2),
+                *keys("lh", [35], 0, 4),
+            ],
+        },
+    )
+
+
+PROBES = {
+    "solo": _solo(),
+    "piano": _piano(),
+    "chamber": _quartet(strings=True),
+    "satb": _quartet(),
+    "renaissance": _quartet(staggered=True),
+    "romantic": _romantic(),
+}
 
 
 def signal(pulse, size):
@@ -74,6 +161,13 @@ def signal(pulse, size):
     phase = 2 * np.pi * hz * t
     if pulse.shape == "vibrato":
         phase += 0.012 * hz / 5.3 * np.sin(2 * np.pi * 5.3 * t)
+    if pulse.shape in {"bowed", "vowel"}:
+        # Different vibrato rates keep doubled partials from becoming a single
+        # louder copy. There is no pan or other explicit channel information.
+        tag = sum(map(ord, pulse.staff)) % 11
+        speed = 4.6 + 0.15 * tag
+        depth = 0.009 if pulse.shape == "vowel" else 0.004
+        phase += 0.19 * tag + depth * hz / speed * np.sin(2 * np.pi * speed * t)
     struck = pulse.shape == "struck"
     env = np.minimum(1, t / (0.005 if struck else 0.025))
     env *= np.minimum(1, (size / SR - t) / 0.032)
@@ -83,7 +177,16 @@ def signal(pulse, size):
     for k in range(1, 10):
         if hz * k >= SR / 2:
             break
-        components += np.sin(phase * k + k * 0.13) * k ** (-1.15 if struck else -1.45)
+        amp = k ** (-1.15 if struck else -1.45)
+        if pulse.shape == "bowed":
+            amp = k**-0.92
+        if pulse.shape == "vowel":
+            amp *= (
+                1
+                + 3 * np.exp(-(((hz * k - 900) / 250) ** 2))
+                + 2 * np.exp(-(((hz * k - 2650) / 350) ** 2))
+            )
+        components += np.sin(phase * k + k * 0.13) * amp
     return env * components
 
 

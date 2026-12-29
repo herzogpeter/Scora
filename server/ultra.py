@@ -195,7 +195,12 @@ def context(payload: ReviewRequest, folder: Path | None = None):
 
 
 def write_excerpt(source: Path, target: Path, payload: ReviewRequest):
-    start, end = payload.project.starts[payload.index], payload.project.starts[payload.end + 1]
+    write_interval(
+        source, target, payload.project.starts[payload.index], payload.project.starts[payload.end + 1]
+    )
+
+
+def write_interval(source: Path, target: Path, start: float, end: float):
     try:
         with wave.open(str(source), "rb") as src:
             hz = src.getframerate()

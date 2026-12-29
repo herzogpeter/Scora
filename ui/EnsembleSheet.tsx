@@ -1,4 +1,4 @@
-import { useRef, type RefObject, type KeyboardEvent } from 'react'
+import { useEffect, useRef, type RefObject, type KeyboardEvent } from 'react'
 import { lengthOf, type EnsembleNote, type Measure, type Track } from './ensembleTypes'
 import { useSize } from './model'
 
@@ -83,6 +83,12 @@ export function EnsembleSheet({
   marker?: RefObject<SVGLineElement | null>
 }) {
   const ref = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (selected)
+      ref.current
+        ?.querySelector('[aria-pressed="true"]')
+        ?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+  }, [selected])
   const [available] = useSize(ref)
   const len = lengthOf(bar.meter)
   const flat = /^(?:[A-G]b |F major|[CDFG] minor)/.test(bar.key)

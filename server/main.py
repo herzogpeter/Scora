@@ -15,7 +15,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import StrictInt
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
-from . import accuracy, assignment, audio, continuo, editions, preview, ultra
+from . import accuracy, assignment, audio, continuo, editions, ensemble_review, preview, studio, ultra
 from .audio import DATA, MODEL, ROOT, save_wav, spectrogram, transcribe
 from .exports import FORMATS
 from .music import Project, fifths
@@ -299,6 +299,17 @@ async def ultra_status():
 
 @app.post("/api/ultra/review", response_model=ultra.Review, response_model_exclude_unset=True)
 async def ultra_review(request: Request, payload: ultra.ReviewRequest):
+    return await run_review(request, lambda: ultra.review(payload, directory(payload.project.id)))
+
+
+@app.post("/api/ensemble/review")
+async def assist_ensemble(request: Request, payload: ensemble_review.Request):
+    return await run_review(
+        request, lambda: ensemble_review.review(payload, studio.directory(payload.score.id))
+    )
+
+
+async def run_review(request, generate):
     # Custom header forces cross-origin browser requests to preflight. No CORS
     # access is offered and the normal studio never starts a turn automatically.
     if request.headers.get("x-scora-review") != "1" or request.headers.get("sec-fetch-site") in {
@@ -306,13 +317,12 @@ async def ultra_review(request: Request, payload: ultra.ReviewRequest):
         "same-site",
     }:
         raise HTTPException(403, "Start a review from Scora.")
-    folder = directory(payload.project.id)
     if review_lock.locked():
         raise HTTPException(
             409, "An Ultra review is already running. Wait or cancel it before retrying."
         )
     async with review_lock:
-        task = asyncio.create_task(ultra.review(payload, folder))
+        task = asyncio.create_task(generate())
         try:
             while not task.done():
                 if await request.is_disconnected():

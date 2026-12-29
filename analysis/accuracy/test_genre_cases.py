@@ -10,7 +10,10 @@ from server.ensemble import EnsembleNote, EnsembleScore, Measure
 from server.profiles import tracks
 
 
-@pytest.mark.parametrize("name,count", [("solo", 11), ("piano", 22)])
+@pytest.mark.parametrize(
+    "name,count",
+    [("solo", 11), ("piano", 22), ("chamber", 26), ("satb", 26), ("renaissance", 30), ("romantic", 21)],
+)
 def test_fixture_independent_and_reproducible(name, count):
     probe = cases.PROBES[name]
     y, ref = cases.fixture(probe)
@@ -24,6 +27,17 @@ def test_fixture_independent_and_reproducible(name, count):
         assert np.any(y[a:b])
         occupied[a:b] = True
     assert not np.any(y[~occupied])
+
+
+@pytest.mark.parametrize("name", ["chamber", "satb", "renaissance", "romantic"])
+def test_doubling_keeps_independent_labels(name):
+    probe = cases.PROBES[name]
+    _, ref = cases.fixture(probe)
+    bar = list(probe.cases).index("unison")
+    chord = [item for item in ref if item[0] == bar]
+    assert len({item[2] for item in chord}) == len(chord) - 1
+    assert len(set(chord)) == len(chord)
+    assert probe.staves == tuple(t.id for t in tracks(name))
 
 
 def test_per_profile_scoring_accounts_for_unmatched_notes():
@@ -55,8 +69,8 @@ def test_per_profile_scoring_accounts_for_unmatched_notes():
 
 
 def test_profile_probes_run_production_decoder():
-    result = cases.run(4)
-    assert set(result) == {"solo", "piano"}
+    result = cases.run(5)
+    assert set(result) == {"solo", "piano", "chamber", "satb", "renaissance", "romantic"}
     json.dumps(result, allow_nan=False)
     for name, values in result.items():
         exact = values["exact"]

@@ -9,7 +9,8 @@ from . import alignment, audio
 from .ensemble import EnsembleNote, EnsembleScore, Measure
 from .profiles import tracks
 
-PROFILES = ["piano", "solo"]
+LINES = ["chamber", "satb", "renaissance", "romantic"]
+PROFILES = ["piano", "solo", *LINES]
 SPLIT = []
 
 
@@ -80,6 +81,10 @@ def recognize(y, profile, tuning, progress, stereo, split):
 
     frames = audio.predict(y, tuning, progress, 8, 75)
     progress(76, "Tracking attacks and assigning staves")
+    if profile in LINES:
+        from . import lines
+
+        return lines.detect(frames, y, tuning, profile, stereo)
     return detect(frames, y, tuning, profile)
 
 

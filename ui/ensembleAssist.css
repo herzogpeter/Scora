@@ -1,0 +1,59 @@
+.ens-assist {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  overflow-wrap: anywhere;
+}
+.ens-assist .ens-event-list {
+  max-height: 160px;
+  overflow: auto;
+}
+.ens-assist .ens-entry {
+  font-size: 12px;
+}
+.ens-assist .ens-entry small {
+  color: #f4bf76;
+}
+.ens-assist .ens-row button {
+  padding-inline: 6px;
+}
+.ens .ens-diff {
+  border: var(--line);
+  border-radius: 8px;
+  background: #22232b;
+  color: var(--text);
+  padding: 10px;
+  cursor: pointer;
+  line-height: 1.5;
+}
+.ens .ens-diff span {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.ens .ens-diff strong {
+  color: var(--accent);
+  font-weight: 550;
+}
+.ens .ens-diff input {
+  width: 15px;
+  height: 15px;
+  flex: none;
+  accent-color: var(--accent);
+}
+.ens .ens-diff:has(:checked) {
+  background: #312b45;
+  border-color: #7867ab;
+}
+.ens-assist p[role='alert'] {
+  color: #f8a6bb;
+}
+.ens .ens-tabs {
+  padding-inline: 12px;
+  gap: clamp(6px, 0.7vw, 12px);
+  justify-content: space-between;
+}
+.ens .ens-tabs button {
+  font-size: 12px;
+  padding-inline: 0;
+}

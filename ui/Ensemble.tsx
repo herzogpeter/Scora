@@ -5,6 +5,7 @@ import { colors, clamp, request, send } from './model'
 import { lengthOf, type EnsembleScore, type EnsembleNote, type Track, type Measure } from './ensembleTypes'
 import { EnsembleSheet, pitchName } from './EnsembleSheet'
 import './ensemble.css'
+import { EnsembleAssist } from './EnsembleAssist'
 import { EnsembleRhythm } from './EnsembleRhythm'
 
 export type EnsembleContext = {
@@ -457,7 +458,7 @@ export function Ensemble({ initial, onExit, onSave, toolbar, belowToolbar, revie
         </div>
         <div className="ens-aside">
           <div className="ens-tabs" role="tablist">
-            {['Notes', 'Parts', 'Rhythm', ...(review ? ['Review'] : [])].map((p) => (
+            {['Notes', 'Parts', 'Rhythm', ...(review ? ['Review'] : []), 'Assist'].map((p) => (
               <button key={p} role="tab" aria-selected={panel === p} onClick={() => setPanel(p)}>
                 {p}
               </button>
@@ -475,6 +476,17 @@ export function Ensemble({ initial, onExit, onSave, toolbar, belowToolbar, revie
                   },
                 })}
               </div>
+            )}
+            {panel === 'Assist' && (
+              <EnsembleAssist
+                ctx={{
+                  ...ctx,
+                  select: (staff, id) => {
+                    setPart(staff)
+                    setSelected(id ?? '')
+                  },
+                }}
+              />
             )}
             {panel === 'Rhythm' && <EnsembleRhythm ctx={ctx} key={index} />}
             {(panel === 'Parts' || panel === 'Notes') && (
