@@ -10,7 +10,7 @@ from dataclasses import dataclass, replace
 import numpy as np
 from scipy.fft import rfft
 
-from . import keyboard, lines
+from . import instruments, keyboard, lines
 from .ensemble import Track
 from .keyboard import SR
 from .performance import Hit
@@ -95,7 +95,7 @@ def _cost(part, h, color, d):
     return 0.35
 
 
-def detect(frames, y, tuning, parts: list[Track], stereo=None) -> list[Hit]:
+def detect(frames, y, tuning, parts: list[Track], stereo=None, *, learned=False) -> list[Hit]:
     if not parts:
         return []
     harp = next((p for p in parts if p.program == 46), None)
@@ -127,8 +127,26 @@ def detect(frames, y, tuning, parts: list[Track], stereo=None) -> list[Hit]:
         candidates.append(h)
         detail[id(h)] = d
 
+    evidence = instruments.activity(candidates, y, tuning) if learned else {}
+    if learned:
+        for h in candidates:
+            # A repeated instrument supports more than one desk. Preserve competing readings.
+            options = [
+                (instruments.support(evidence[id(h)], t), t.id)
+                for t in parts
+                if t.low <= h.pitch <= t.high
+            ]
+            h.alternatives = [
+                dict(track=name, support=round(prob, 4))
+                for prob, name in sorted(options, reverse=True)[:4]
+            ]
+
     def prior(part, hit, color):
-        return _cost(part, hit, color, detail[id(hit)])
+        cost = _cost(part, hit, color, detail[id(hit)])
+        if not learned:
+            return cost
+        p = instruments.support(evidence[id(hit)], part)
+        return 0.64 * cost - 0.60 * np.log((p + 0.04) / 0.12)
 
     assigned = lines.assign(
         candidates, parts, y, tuning, stereo, centers=_CENTERS, prior=prior, ordered=False

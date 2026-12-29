@@ -131,6 +131,7 @@ def analyze(pid, tmp, opts):
 def upload(
     file: UploadFile,
     profile: str = Form(...),
+    instrument_model: str = Form("learned", pattern="^(learned|classic)$"),
     title: str = Form("Recording", max_length=140),
     bpm: float = Form(0, ge=0, le=240),
     meter: str = Form("4/4"),
@@ -191,6 +192,7 @@ def upload(
             tmp,
             dict(
                 profile=profile,
+                instrument_model=instrument_model,
                 title=title.strip() or "Recording",
                 bpm=bpm,
                 meter=meter,

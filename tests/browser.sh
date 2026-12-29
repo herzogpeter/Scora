@@ -42,3 +42,4 @@ node tests/sound.mjs
 node tests/samples.mjs
 node tests/sections.mjs
 node tests/clocks.mjs
+node tests/instruments.mjs

@@ -93,6 +93,52 @@ function saveFile(blob: Blob, name: string) {
   }
 }
 
+function InstrumentEvidence({
+  note,
+  tracks,
+  move,
+}: {
+  note: EnsembleNote
+  tracks: Track[]
+  move: (staff: string) => void
+}) {
+  const choices = (note.alternatives ?? [])
+    .flatMap(({ track, support }) => {
+      const staff = tracks.find((t) => t.id === track)
+      return staff ? [{ staff, support }] : []
+    })
+    .sort((a, b) => b.support - a.support)
+    .slice(0, 4)
+  if (!choices.length) return null
+  return (
+    <section className="ens-evidence" aria-label="Instrument evidence">
+      <h3>Instrument evidence</h3>
+      {choices.map(({ staff, support }) => {
+        const active = note.track === staff.id
+        const percent = Math.round(support * 100) + '%'
+        return (
+          <button
+            type="button"
+            key={staff.id}
+            disabled={active}
+            aria-current={active ? 'true' : undefined}
+            aria-label={(active ? 'Current staff · ' : 'Move and pin to ') + staff.name}
+            onClick={() => move(staff.id)}
+            title={staff.name + ' · ' + percent + ' relative support'}
+          >
+            <span>{staff.name}</span>
+            <i aria-hidden="true">
+              <i style={{ width: percent }} />
+            </i>
+            <b>{percent}</b>
+          </button>
+        )
+      })}
+      <small>Relative model support only. Choose a staff to move and pin this note.</small>
+    </section>
+  )
+}
+
 export function Ensemble({ initial, onExit, onSave, toolbar, belowToolbar, review }: Props) {
   useEffect(() => {
     void loadSamples().catch(() => {})
@@ -167,6 +213,7 @@ export function Ensemble({ initial, onExit, onSave, toolbar, belowToolbar, revie
       n.tuplet === 1
     )
       return warn('Keep the note inside the bar. Use 0 for ordinary timing, or 2–32 for a tuplet.')
+    if (changes.pitch !== undefined || changes.cents !== undefined) n.alternatives = []
     if (changes.track || (changes.pitch !== undefined && changes.fret === undefined)) {
       n.string = null
       n.fret = null
@@ -196,7 +243,16 @@ export function Ensemble({ initial, onExit, onSave, toolbar, belowToolbar, revie
   function removeTrack() {
     if (score.tracks.length < 2) return
     const tracks = score.tracks.filter((t) => t.id !== track.id)
-    const bars = score.bars.map((b) => ({ ...b, notes: b.notes.filter((n) => n.track !== track.id) }))
+    const bars = score.bars.map((b) => ({
+      ...b,
+      notes: b.notes
+        .filter((n) => n.track !== track.id)
+        .map((n) =>
+          n.alternatives?.some((a) => a.track === track.id)
+            ? { ...n, alternatives: n.alternatives.filter((a) => a.track !== track.id) }
+            : n
+        ),
+    }))
     update({ ...score, tracks, bars })
     select(tracks[0].id)
   }
@@ -568,6 +624,11 @@ export function Ensemble({ initial, onExit, onSave, toolbar, belowToolbar, revie
                             <Trash2 />
                           </button>
                         </h2>
+                        <InstrumentEvidence
+                          note={note}
+                          tracks={score.tracks}
+                          move={(track) => changeNote({ track })}
+                        />
                         {track.family !== 'drums' && score.tracks.length > 1 && (
                           <label>
                             Double this note on

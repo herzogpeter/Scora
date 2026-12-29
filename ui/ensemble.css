@@ -310,3 +310,49 @@
 .ens-samples input {
   width: 100%;
 }
+.ens-evidence {
+  padding: 10px;
+  border: var(--line);
+  border-radius: 9px;
+  background: #191a21;
+}
+.ens-evidence h3 {
+  font-size: 13px;
+  margin-bottom: 5px;
+}
+.ens-evidence button {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 28% 38px;
+  width: 100%;
+  text-align: left;
+  gap: 8px;
+  padding: 6px 5px;
+  font-size: 12px;
+}
+.ens-evidence button[aria-current] {
+  color: var(--accent);
+  background: #b4a0ff19;
+  opacity: 1;
+}
+.ens-evidence button span {
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  overflow: hidden;
+}
+.ens-evidence b {
+  font: 12px var(--mono);
+  text-align: right;
+}
+.ens-evidence i {
+  display: block;
+  background: #424450;
+  height: 4px;
+  border-radius: 2px;
+}
+.ens-evidence i i {
+  background: var(--accent);
+}
+.ens-evidence small {
+  display: block;
+  margin-top: 5px;
+}

@@ -24,6 +24,7 @@ export type EnsembleNote = {
   lyric: string
   tie: boolean
   confidence: number | null
+  alternatives?: { track: string; support: number }[]
   locked: boolean
   string: number | null
   fret: number | null

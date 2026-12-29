@@ -48,7 +48,13 @@ class Track(Record):
         return self
 
 
+class Alternative(Record):
+    track: Identifier
+    support: float = Field(ge=0, le=1)
+
+
 class EnsembleNote(Record):
+    alternatives: list[Alternative] = Field(default_factory=list, max_length=8)
     id: Identifier = Field(default_factory=uid)
     track: Identifier
     voice: int = Field(1, ge=1, le=128)

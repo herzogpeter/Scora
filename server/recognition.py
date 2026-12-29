@@ -49,6 +49,7 @@ def write_events(bars, hits, division):
                     track=h.track,
                     voice=h.voice,
                     pitch=h.pitch,
+                    alternatives=h.alternatives,
                     start=a - units[j],
                     duration=endpoint - a,
                     tie=b > endpoint + 1e-7,
@@ -81,7 +82,7 @@ def instrumentation(profile, selection=None):
     return [t for t in roster if t.id in selection]
 
 
-def recognize(y, profile, tuning, progress, stereo, split, folder, roster):
+def recognize(y, profile, tuning, progress, stereo, split, folder, roster, instrument_model):
     from .keyboard import detect
 
     if profile in BAND:
@@ -97,7 +98,9 @@ def recognize(y, profile, tuning, progress, stereo, split, folder, roster):
     if profile == "orchestra":
         from . import orchestral
 
-        return orchestral.detect(frames, y, tuning, roster, stereo)
+        return orchestral.detect(
+            frames, y, tuning, roster, stereo, learned=instrument_model == "learned"
+        )
     if profile in LINES:
         from . import lines
 
@@ -154,10 +157,13 @@ def decode(
     parts=None,
     isolated=None,
     later=None,
+    instrument_model="learned",
     progress=lambda *_: None,
 ):
     if profile not in PROFILES or not 1 <= subdivision <= 32 or (split and profile not in SPLIT):
         raise ValueError("Choose a supported transcription profile and grid.")
+    if instrument_model not in ("classic", "learned"):
+        raise ValueError("Unknown instrument model.")
     roster = instrumentation(profile, parts)
     tuning = tuning or concert_clock.estimate_tuning(y)
     template = Measure(meter=meter, bpm=bpm or 120, key=key)
@@ -169,7 +175,7 @@ def decode(
             raise ValueError("Choose the orchestral profile for individual tracks.")
         hits = separate_tracks(isolated, roster, tuning, len(y), progress, folder)
     else:
-        hits = recognize(y, profile, tuning, progress, stereo, split, folder, roster)
+        hits = recognize(y, profile, tuning, progress, stereo, split, folder, roster, instrument_model)
     progress(90, "Writing measures and ties")
     write_events(bars, hits, subdivision)
     if profile in BAND:

@@ -15,7 +15,13 @@ def package():
         name: PREVIEW / name
         for name in ("start_scora.py", "Start Scora.cmd", "Start Scora.command", "START HERE.txt")
     }
-    for name in ("requirements.txt", "server/ensemble-v1.npz", "dist/index.html", "dist/scora.svg"):
+    for name in (
+        "requirements.txt",
+        "server/ensemble-v1.npz",
+        "server/instrument-v1.npz",
+        "dist/index.html",
+        "dist/scora.svg",
+    ):
         files[name] = ROOT / name
     for path in [*(ROOT / "server").glob("*.py"), *(ROOT / "dist/assets").glob("*")]:
         if path.suffix in {".py", ".js", ".css", ".woff", ".woff2"}:

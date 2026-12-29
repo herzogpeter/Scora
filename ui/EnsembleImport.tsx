@@ -190,6 +190,21 @@ export function EnsembleImport({ profiles, busy, launch }: Props) {
             {orchestra && (
               <>
                 <OrchestraParts tracks={profile.tracks} parts={picked} change={changeParts} />
+                {!isolated && (
+                  <div className="lib-form">
+                    <label>
+                      Instrument model
+                      <select aria-label="Instrument model" name="instrument_model" defaultValue="learned">
+                        <option value="learned">Learned</option>
+                        <option value="classic">Classic</option>
+                      </select>
+                    </label>
+                    <p style={{ flex: 2 }}>
+                      Learned ranks likely instruments for each note. Classic uses the original range and
+                      timbre rules.
+                    </p>
+                  </div>
+                )}
                 <div className="ens-stems">
                   <label className="ens-stems-switch">
                     <input
