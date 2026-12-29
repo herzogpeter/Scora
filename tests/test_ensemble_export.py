@@ -111,3 +111,24 @@ def test_lily(tmp_path):
     )
     assert result.returncode == 0 and "barcheck failed" not in result.stderr, result.stderr
     assert (tmp_path / "score.pdf").is_file()
+
+
+def test_xml_keeps_sparse_voice_numbers_across_barline_and_allocates_extra_lanes():
+    def tone(pitch, voice, duration=1, tie=False):
+        return EnsembleNote(track="v", pitch=pitch, voice=voice, start=0, duration=duration, tie=tie)
+
+    p = EnsembleScore(
+        tracks=[Track(id="v", name="Piano")],
+        bars=[
+            Measure(notes=[tone(60, 2, 4, True)]),
+            Measure(start=2, end=4, notes=[tone(60, 2), tone(72, 1), tone(76, 1, 2)]),
+        ],
+    )
+    first, second = fromstring(xml_bytes(p)).findall("part/measure")
+    assert first.find("backup") is None
+    assert first.findtext("note/voice") == "2"
+    assert second.findtext("note/tie[@type='stop']/../voice") == "2"
+    assert {
+        note.findtext("voice") for note in second.findall("note") if note.find("pitch") is not None
+    } == {"1", "2", "3"}
+    assert [int(e.text) for e in second.findall("backup/duration")] == [4 * PPQ] * 2

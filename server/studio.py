@@ -10,6 +10,7 @@ from fastapi.responses import FileResponse, Response
 from pydantic import ValidationError
 
 from . import audio
+from .arrangement import Arrangement, arrange
 from .ensemble import EnsembleScore, from_aria, uid
 from .music import Project
 
@@ -156,3 +157,13 @@ def assess(score: EnsembleScore, reference: EnsembleScore | None = None):
         agreement=agreement,
         scope="Exact written events use staff order, bar, onset, sounding pitch and duration. Only an independently checked reference measures accuracy. Audio agreement estimates spectral support and cannot identify a player.",
     )
+
+
+@router.post("/arrange")
+def arrange_score(changes: Arrangement):
+    try:
+        return arrange(changes)
+    except ValidationError as e:
+        raise HTTPException(422, e.errors()[0]["msg"]) from None
+    except ValueError as e:
+        raise HTTPException(422, str(e)) from None

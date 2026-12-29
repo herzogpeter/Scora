@@ -14,6 +14,16 @@ try {
   await page.getByLabel('Musical profile').selectOption('piano')
   await button('Create score').click()
   await button('Add note').click()
+  const pitch = page.getByLabel('MIDI pitch', { exact: true })
+  for (const value of [63, 65]) {
+    await pitch.fill(String(value))
+    const committed = page.waitForResponse(
+      (r) => r.request().method() === 'PUT' && r.url().includes('/ensemble/scores/')
+    )
+    await pitch.press('Control+s')
+    assert.equal((await (await committed).json()).bars[0].notes[0].pitch, value)
+    await page.getByText('Saved locally', { exact: true }).waitFor()
+  }
   await button('Chord tone').click()
   await button('Undo').click()
   await button('Redo').click()

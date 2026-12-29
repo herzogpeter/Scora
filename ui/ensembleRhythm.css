@@ -1,0 +1,27 @@
+.ens-rhythm fieldset {
+  border: none;
+  padding: 0;
+  margin: 0;
+  min-width: 0;
+  display: grid;
+  gap: 12px;
+  grid-template-columns: minmax(0, 1fr);
+}
+.ens-rhythm .link {
+  font-size: 12px;
+}
+.ens-chord {
+  display: grid;
+  grid-template-columns: 1fr 1.4fr auto;
+  align-items: end;
+  gap: 6px;
+}
+.ens-rhythm [role='status'] {
+  color: #88d4bb;
+}
+.ens .ens-tabs {
+  gap: clamp(9px, 1vw, 14px);
+}
+.ens .ens-tabs button {
+  font-size: 13px;
+}

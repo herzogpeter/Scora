@@ -1,0 +1,281 @@
+import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { Plus, X } from 'lucide-react'
+import type { EnsembleContext } from './Ensemble'
+import { lengthOf, type EnsembleScore } from './ensembleTypes'
+import { json, keys, send } from './model'
+import './ensembleRhythm.css'
+
+const meters = ['2/4', '3/4', '4/4', '5/4', '6/8', '7/8', '9/8', '12/8', '3/2', '2/2']
+export function EnsembleRhythm({ ctx }: { ctx: EnsembleContext }) {
+  const { score, index, update, warn } = ctx
+  const bar = score.bars[index]
+  const [first, from] = useState(index + 1),
+    [last, to] = useState(index + 1)
+  const [meter, meterTo] = useState(bar.meter),
+    [bpm, tempo] = useState(String(bar.bpm))
+  const [key, keyTo] = useState(bar.key),
+    [swing, swingTo] = useState(bar.swing)
+  const [section, caption] = useState(bar.section)
+  const [chords, setChords] = useState(bar.chords)
+  const [subdivision, divide] = useState(0),
+    [strength, amount] = useState(1)
+  const [busy, loading] = useState(false),
+    [message, status] = useState('')
+  const active = useRef<AbortController | null>(null)
+  useEffect(() => {
+    meterTo(bar.meter)
+    tempo(String(bar.bpm))
+    keyTo(bar.key)
+    swingTo(bar.swing)
+    caption(bar.section)
+    setChords(bar.chords)
+    divide(0)
+    loading(false)
+    return () => active.current?.abort()
+  }, [score])
+  const single = first === last && first === index + 1
+  const manual = section !== bar.section || JSON.stringify(chords) !== JSON.stringify(bar.chords)
+  const changed = {
+    ...(meter !== bar.meter ? { meter } : {}),
+    ...(Number(bpm) !== bar.bpm ? { bpm: Number(bpm) } : {}),
+    ...(key !== bar.key ? { key } : {}),
+    ...(swing !== bar.swing ? { swing } : {}),
+    ...(subdivision ? { subdivision, strength } : {}),
+    ...(single && section !== bar.section ? { section } : {}),
+    ...(single && chords !== bar.chords ? { chords } : {}),
+  }
+  async function submit(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault()
+    const infer = (e.nativeEvent as SubmitEvent).submitter?.getAttribute('name') === 'infer'
+    if (busy) return
+    if (!single && manual) return warn('Apply your chord or section edits to the current bar first.')
+    if (first > last) return warn('Choose a range ending at or after the first bar.')
+    if (infer && chords !== bar.chords) return warn('Apply manual chord edits before inferring chords.')
+    loading(true)
+    status('')
+    const controller = new AbortController()
+    active.current = controller
+    try {
+      const next = await json<EnsembleScore>('ensemble/arrange', {
+        ...send({ score, first, last, ...changed, ...(infer ? { infer: true } : {}) }),
+        signal: controller.signal,
+      })
+      if (controller.signal.aborted) return
+      update(next)
+      status(first === last ? 'Applied to bar ' + first : 'Applied to bars ' + first + '–' + last)
+    } catch (e) {
+      if (!controller.signal.aborted) warn((e as Error).message)
+    } finally {
+      if (!controller.signal.aborted) loading(false)
+    }
+  }
+  function add() {
+    const end = lengthOf(meter)
+    const start = chords.length ? Math.max(...chords.map((c) => c.start)) + 1 : 0
+    setChords([...chords, { symbol: '', start: start < end ? start : 0 }])
+  }
+  return (
+    <form className="ens-rhythm" onSubmit={submit} onChange={() => status('')}>
+      <fieldset disabled={busy}>
+        <h2>Meter &amp; harmony</h2>
+        <div className="ens-row">
+          <label>
+            First bar
+            <input
+              required
+              type="number"
+              min={1}
+              max={score.bars.length}
+              value={first || ''}
+              onChange={(e) => from(Number(e.target.value))}
+            />
+          </label>
+          <label>
+            Last bar
+            <input
+              required
+              type="number"
+              min={1}
+              max={score.bars.length}
+              value={last || ''}
+              onChange={(e) => to(Number(e.target.value))}
+            />
+          </label>
+        </div>
+        <div className="ens-stack">
+          <button
+            type="button"
+            className="link"
+            onClick={() => {
+              from(index + 1)
+              to(index + 1)
+            }}
+          >
+            Current bar
+          </button>
+          <button
+            type="button"
+            className="link end"
+            onClick={() => {
+              from(1)
+              to(score.bars.length)
+            }}
+          >
+            All bars
+          </button>
+        </div>
+        <small>
+          Only settings changed from bar {index + 1} apply to the selected range.
+          {score.audio ? ' Recording boundaries stay fixed.' : ''}
+        </small>
+        <div className="ens-row">
+          <label>
+            Meter
+            <input
+              required
+              value={meter}
+              maxLength={5}
+              onChange={(e) => meterTo(e.target.value)}
+              list="ensemble-meters"
+              placeholder="7/8"
+            />
+          </label>
+          <datalist id="ensemble-meters">
+            {meters.map((m) => (
+              <option key={m} value={m} />
+            ))}
+          </datalist>
+          <label>
+            Tempo · BPM
+            <input
+              required
+              type="number"
+              min={10}
+              max={500}
+              step="any"
+              value={bpm}
+              onChange={(e) => tempo(e.target.value)}
+            />
+          </label>
+          <label>
+            Key signature
+            <select value={key} onChange={(e) => keyTo(e.target.value)}>
+              {[...new Set([...keys, 'Cb major'])].map((k) => (
+                <option key={k}>{k}</option>
+              ))}
+            </select>
+          </label>
+          <label>
+            Swing · %
+            <input
+              required
+              type="number"
+              min={50}
+              max={75}
+              step="any"
+              defaultValue={+(100 * swing).toFixed(3)}
+              key={bar.swing}
+              onChange={(e) => swingTo(Number(e.target.value) / 100)}
+            />
+          </label>
+        </div>
+        <small>50% is straight. About 67% gives a long–short triplet feel.</small>
+        <div className="ens-row">
+          <label>
+            Subdivisions per ♩
+            <select value={subdivision} onChange={(e) => divide(Number(e.target.value))}>
+              <option value={0}>As written</option>
+              {Array.from({ length: 32 }, (_, i) => i + 1).map((k) => (
+                <option key={k} value={k}>
+                  {k}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            Quantization
+            <select disabled={!subdivision} value={strength} onChange={(e) => amount(Number(e.target.value))}>
+              <option value={0.35}>Light · 35%</option>
+              <option value={1}>Full · 100%</option>
+            </select>
+          </label>
+        </div>
+        {subdivision > 0 && (
+          <small>
+            Quantization skips pinned notes and both ends of ties. Unpin notes in the Notes tab to include
+            them.
+          </small>
+        )}
+        {single ? (
+          <>
+            <hr />
+            <label>
+              Section · bar {index + 1}
+              <input
+                value={section}
+                maxLength={160}
+                onChange={(e) => caption(e.target.value)}
+                placeholder="Verse, refrain, solo…"
+              />
+            </label>
+            <h3>Chord symbols</h3>
+            {chords.length > 0 && (
+              <small>Start in quarters from zero. Enter symbols such as Dm7 or G/B.</small>
+            )}
+            {chords.map((c, i) => (
+              <div key={i} className="ens-chord">
+                <label>
+                  Start
+                  <input
+                    type="number"
+                    min="0"
+                    step="any"
+                    required
+                    value={isNaN(c.start) ? '' : c.start}
+                    onChange={(e) =>
+                      setChords(chords.map((x, k) => (k === i ? { ...x, start: e.target.valueAsNumber } : x)))
+                    }
+                  />
+                </label>
+                <label>
+                  Chord
+                  <input
+                    required
+                    value={c.symbol}
+                    maxLength={160}
+                    placeholder="Cmaj7"
+                    onChange={(e) =>
+                      setChords(chords.map((x, k) => (k === i ? { ...x, symbol: e.target.value } : x)))
+                    }
+                  />
+                </label>
+                <button
+                  type="button"
+                  className="icon"
+                  aria-label={'Remove chord ' + (i + 1)}
+                  onClick={() => setChords(chords.filter((_, k) => i !== k))}
+                >
+                  <X />
+                </button>
+              </div>
+            ))}
+            <button type="button" className="outlined" disabled={chords.length >= 128} onClick={add}>
+              <Plus />
+              Add chord
+            </button>
+          </>
+        ) : (
+          <small>Return to the current bar to edit its section and symbols by hand.</small>
+        )}
+        <button className="primary" disabled={!Object.keys(changed).length}>
+          Apply changes
+        </button>
+        <button className="outlined" name="infer" type="submit">
+          Infer chords
+        </button>
+        <small>Inference also applies pending range settings. Undo restores the previous score.</small>
+        {message && <small role="status">{message}</small>}
+      </fieldset>
+    </form>
+  )
+}

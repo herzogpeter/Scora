@@ -1,9 +1,11 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { flushSync } from 'react-dom'
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { ChevronLeft, ChevronRight, Undo2, Redo2, Plus, X, ArrowLeft, Trash2, Save } from 'lucide-react'
 import { colors, clamp, request, send } from './model'
 import { lengthOf, type EnsembleScore, type EnsembleNote, type Track, type Measure } from './ensembleTypes'
 import { EnsembleSheet, pitchName } from './EnsembleSheet'
 import './ensemble.css'
+import { EnsembleRhythm } from './EnsembleRhythm'
 
 export type EnsembleContext = {
   score: EnsembleScore
@@ -106,7 +108,17 @@ export function Ensemble({ initial, onExit, onSave, toolbar, belowToolbar, revie
   const notes = bar.notes
     .filter((n) => n.track === track.id)
     .sort((a, b) => a.start - b.start || a.pitch - b.pitch)
-  const dirty = score !== saved
+  const [pending, draft] = useState(false)
+  const dirty = score !== saved || pending
+  const latestSave = useRef(save)
+  useLayoutEffect(() => {
+    latestSave.current = save
+    const host = window as Window & { __scoraDirty?: boolean }
+    host.__scoraDirty = dirty
+    return () => {
+      host.__scoraDirty = false
+    }
+  })
   function update(next: EnsembleScore) {
     if (next === score) return
     setPast((items) => [...items.slice(-79), score])
@@ -147,7 +159,7 @@ export function Ensemble({ initial, onExit, onSave, toolbar, belowToolbar, revie
       n.tuplet === 1
     )
       return warn('Keep the note inside the bar. Use 0 for ordinary timing, or 2–32 for a tuplet.')
-    if (changes.track || changes.pitch !== undefined) {
+    if (changes.track || (changes.pitch !== undefined && changes.fret === undefined)) {
       n.string = null
       n.fret = null
     }
@@ -262,8 +274,8 @@ export function Ensemble({ initial, onExit, onSave, toolbar, belowToolbar, revie
     function key(e: KeyboardEvent) {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 's') {
         e.preventDefault()
-        ;(document.activeElement as HTMLElement)?.blur()
-        void save()
+        flushSync(() => (document.activeElement as HTMLElement)?.blur())
+        void latestSave.current()
         return
       }
       if (
@@ -291,7 +303,19 @@ export function Ensemble({ initial, onExit, onSave, toolbar, belowToolbar, revie
   })
   const [leave, confirmLeave] = useState(false)
   return (
-    <div className="ens">
+    <div
+      className="ens"
+      onInputCapture={(e) => {
+        if (
+          e.target instanceof HTMLInputElement &&
+          e.target.type === 'number' &&
+          e.target.closest('.ens-panel') &&
+          !e.target.closest('.ens-rhythm')
+        )
+          draft(true)
+      }}
+      onBlurCapture={() => draft(false)}
+    >
       <header>
         <button onClick={() => (dirty ? confirmLeave(true) : onExit())} disabled={busy} className="ens-quiet">
           <ArrowLeft /> Library
@@ -423,7 +447,7 @@ export function Ensemble({ initial, onExit, onSave, toolbar, belowToolbar, revie
         </div>
         <div className="ens-aside">
           <div className="ens-tabs" role="tablist">
-            {['Notes', 'Parts', ...(review ? ['Review'] : [])].map((p) => (
+            {['Notes', 'Parts', 'Rhythm', ...(review ? ['Review'] : [])].map((p) => (
               <button key={p} role="tab" aria-selected={panel === p} onClick={() => setPanel(p)}>
                 {p}
               </button>
@@ -442,7 +466,8 @@ export function Ensemble({ initial, onExit, onSave, toolbar, belowToolbar, revie
                 })}
               </div>
             )}
-            {panel !== 'Review' && (
+            {panel === 'Rhythm' && <EnsembleRhythm ctx={ctx} key={index} />}
+            {(panel === 'Parts' || panel === 'Notes') && (
               <>
                 <label>
                   {note && panel === 'Notes' ? 'Move note to staff' : 'Staff'}
@@ -556,6 +581,73 @@ export function Ensemble({ initial, onExit, onSave, toolbar, belowToolbar, revie
                             set={(offset) => changeNote({ offset })}
                           />
                         </div>
+                        <div className="ens-row">
+                          <Numeric
+                            label="Tuplet group"
+                            min={0}
+                            max={32}
+                            value={note.tuplet}
+                            set={(tuplet) => changeNote({ tuplet })}
+                          />
+                          <label>
+                            Technique
+                            <input
+                              maxLength={160}
+                              placeholder="Legato…"
+                              value={note.technique}
+                              onChange={(e) => changeNote({ technique: e.target.value })}
+                            />
+                          </label>
+                        </div>
+                        <small>
+                          Tuplet size 2–32. Set the actual start and length in quarter units. Use 0 for
+                          regular notes.
+                        </small>
+                        {track.strings.length > 0 && (
+                          <>
+                            <div className="ens-row">
+                              <label>
+                                String
+                                <select
+                                  value={note.string ?? 0}
+                                  onChange={(e) => {
+                                    const target = Number(e.target.value)
+                                    changeNote({
+                                      string: target || null,
+                                      fret: target ? note.pitch - track.strings[target - 1] : null,
+                                    })
+                                  }}
+                                >
+                                  <option value={0}>Automatic</option>
+                                  {track.strings.map((p, i) => (
+                                    <option
+                                      key={i}
+                                      value={i + 1}
+                                      disabled={note.pitch - p < 0 || note.pitch - p > 48}
+                                    >
+                                      {i + 1} · {pitchName(p)}
+                                    </option>
+                                  ))}
+                                </select>
+                              </label>
+                              {note.string !== null && (
+                                <Numeric
+                                  label="Fret"
+                                  min={0}
+                                  max={Math.min(48, 127 - track.strings[note.string - 1])}
+                                  value={note.fret ?? 0}
+                                  set={(fret) =>
+                                    changeNote({ fret, pitch: track.strings[note.string! - 1] + fret })
+                                  }
+                                />
+                              )}
+                            </div>
+                            <small>
+                              Choose a playable string before editing the fret. A fret change moves the
+                              sounding pitch.
+                            </small>
+                          </>
+                        )}
                         <label>
                           Lyric
                           <input
@@ -710,6 +802,52 @@ export function Ensemble({ initial, onExit, onSave, toolbar, belowToolbar, revie
                       semitones.
                     </small>
                     <hr />
+                    {(track.clef === 'tab' ||
+                      track.strings.length > 0 ||
+                      track.family === 'guitar' ||
+                      track.family === 'bass') && (
+                      <>
+                        <label>
+                          Open strings · high to low MIDI
+                          <input
+                            key={track.id + '_' + track.strings.join(',')}
+                            defaultValue={track.strings.join(' ')}
+                            placeholder="64 59 55 50 45 40"
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter') e.currentTarget.blur()
+                            }}
+                            onBlur={(e) => {
+                              const raw = e.target.value.trim()
+                              const strings = raw ? raw.split(/[ ,]+/).map(Number) : []
+                              e.target.value = track.strings.join(' ')
+                              if (
+                                strings.length > 16 ||
+                                (track.clef === 'tab' && !strings.length) ||
+                                strings.some((p) => !Number.isInteger(p) || p < 0 || p > 127)
+                              )
+                                return warn(
+                                  'Use up to 16 open-string MIDI numbers from 0 to 127. Tablature needs at least one.'
+                                )
+                              if (strings.join(',') === track.strings.join(',')) return
+                              if (
+                                score.bars.some((b) =>
+                                  b.notes.some(
+                                    (n) =>
+                                      n.track === track.id &&
+                                      n.string != null &&
+                                      strings[n.string - 1] + n.fret! !== n.pitch
+                                  )
+                                )
+                              )
+                                return warn(
+                                  'Some notes use the old tuning. Set their string to Automatic before retuning.'
+                                )
+                              changeTrack({ strings })
+                            }}
+                          />
+                        </label>
+                      </>
+                    )}
                     <Numeric
                       label="Concert A · Hz"
                       value={score.tuning}
@@ -731,7 +869,7 @@ export function Ensemble({ initial, onExit, onSave, toolbar, belowToolbar, revie
           {score.tracks.length} {score.tracks.length === 1 ? 'staff' : 'staves'}
         </span>
         <span>
-          {bar.notes.length} notes in bar {index + 1}
+          {bar.notes.length} {bar.notes.length === 1 ? 'note' : 'notes'} in bar {index + 1}
         </span>
         <label className="ens-check end">
           <input type="checkbox" checked={highlight} onChange={(e) => highlightLow(e.target.checked)} />

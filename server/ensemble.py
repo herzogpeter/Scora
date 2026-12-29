@@ -102,6 +102,7 @@ class Measure(Record):
             n.start + n.duration > q + 1e-6
             or n.tuplet == 1
             or n.start + n.offset < -1e-6
+            or n.offset >= n.duration
             or n.start + n.offset >= q
             for n in self.notes
         ):

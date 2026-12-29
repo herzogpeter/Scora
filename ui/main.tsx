@@ -148,6 +148,7 @@ function Studio({
   const tr = useTransport(p, r, notify)
   const open = (m: Dialog) => {
     toast('')
+    if (m === 'ensemble' && tr.source === 'youtube') tr.change('audio')
     tr.stop()
     menuTo('')
     dialog(m)

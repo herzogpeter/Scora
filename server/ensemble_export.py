@@ -5,10 +5,12 @@ from fractions import Fraction
 from io import BytesIO
 from itertools import groupby, islice
 from math import log2
+from re import fullmatch
 from xml.etree.ElementTree import Element, indent, tostring
 
 from mido import Message, MetaMessage, MidiFile, MidiTrack, bpm2tempo
 
+from .ensemble_harmony import FORMS
 from .exports import clean_text, elem, ly_string
 from .music import fifths
 
@@ -215,7 +217,7 @@ def _voices(notes, length):
             lane = []
             lines.append((voice, lane))
         lane.append((start, end, chord))
-    for _, lane in lines or [(1, [])]:
+    for voice, lane in lines or [(1, [])]:
         padded = []
         cursor = 0
         for start, end, chord in lane:
@@ -225,7 +227,7 @@ def _voices(notes, length):
             cursor = end
         if cursor < length:
             padded.append((length - cursor, []))
-        yield padded
+        yield voice, padded
 
 
 def _duration(ticks, group):
@@ -345,6 +347,35 @@ def _xml_event(m, track, bar, number, ticks, chord, incoming, outgoing, prefix, 
             elem(elem(child, "lyric"), "text", clean_text(note.lyric))
 
 
+def _xml_harmony(m, symbol):
+    """Preserve free labels as text instead of guessing their harmonic function."""
+    match = fullmatch(r"([A-G][#b]?)([^/]*)(?:/([A-G][#b]?))?", symbol.symbol)
+    if not match or match[2] not in FORMS:
+        direction = elem(m, "direction", placement="above")
+        elem(elem(direction, "direction-type"), "words", clean_text(symbol.symbol))
+        elem(direction, "offset", round(PPQ * symbol.start))
+        return
+
+    def add_pitch(parent, tag, name):
+        node = elem(parent, tag)
+        elem(node, tag + "-step", name[0])
+        if len(name) > 1:
+            elem(node, tag + "-alter", 1 if name[1] == "#" else -1)
+
+    root, suffix, bass = match.groups()
+    h = elem(m, "harmony", placement="above")
+    add_pitch(h, "root", root)
+    elem(h, "kind", FORMS[suffix][1], text=suffix)
+    if bass:
+        add_pitch(h, "bass", bass)
+    if suffix.endswith("add9"):
+        degree = elem(h, "degree")
+        elem(degree, "degree-value", 9)
+        elem(degree, "degree-alter", 0)
+        elem(degree, "degree-type", "add")
+    elem(h, "offset", round(PPQ * symbol.start))
+
+
 def xml_bytes(score):
     groups, incoming, outgoing, _, _ = _collect(score)
     root = Element("score-partwise", version="4.0")
@@ -378,6 +409,12 @@ def xml_bytes(score):
             elem(inst, "midi-channel", channel)
             elem(inst, "midi-unpitched" if is_drum else "midi-program", num + 1)
         part = elem(root, "part", id=prefix)
+        # Reserve every explicit voice number across the entire part. Extra
+        # overlapping lines reuse stable IDs without renumbering sparse voices.
+        highest = max(
+            (n.voice for i in range(len(score.bars)) for n in groups.get((track.id, i), ())), default=1
+        )
+        extra = {}
         for i, bar in enumerate(score.bars):
             m = elem(part, "measure", number=str(i + 1))
             prev = score.bars[i - 1] if i else None
@@ -393,12 +430,15 @@ def xml_bytes(score):
                         clean_text(bar.section),
                     )
                 for symbol in bar.chords:
-                    direction = elem(m, "direction", placement="above")
-                    elem(elem(direction, "direction-type"), "words", clean_text(symbol.symbol))
-                    elem(direction, "offset", round(PPQ * symbol.start))
+                    _xml_harmony(m, symbol)
             length = round(bar.quarters * PPQ)
-            for number, lane in enumerate(_voices(groups.get((track.id, i), ()), length), 1):
-                if number > 1:
+            counts = defaultdict(int)
+            for position, (voice, lane) in enumerate(_voices(groups.get((track.id, i), ()), length)):
+                number = voice
+                if counts[voice]:
+                    number = extra.setdefault((voice, counts[voice]), highest + len(extra) + 1)
+                counts[voice] += 1
+                if position:
                     elem(elem(m, "backup"), "duration", length)
                 for (actual, normal), events in _tuplet_groups(lane):
                     for k, (ticks, chord) in enumerate(events):
@@ -469,6 +509,21 @@ def _ly_lane(track, bar, lane, outgoing):
     return " ".join(words)
 
 
+def _ly_symbols(bars):
+    """An aligned text lane can also display arbitrary user chord notation."""
+    yield r"<< { "
+    for bar in bars:
+        labels = defaultdict(list)
+        length = round(bar.quarters * PPQ)
+        for symbol in bar.chords:
+            labels[min(length - 1, round(symbol.start * PPQ))].append(symbol.symbol)
+        boundaries = sorted({0, *labels, length})
+        for a, b in zip(boundaries, boundaries[1:]):
+            mark = r"^\markup \bold " + ly_string(" · ".join(labels[a])) if labels[a] else ""
+            yield f"s4*{Fraction(b - a, PPQ)}{mark}"
+    yield "} {"
+
+
 def lily_bytes(score):
     groups, _, outgoing, _, _ = _collect(score)
     lines = [
@@ -476,6 +531,7 @@ def lily_bytes(score):
         r"\header { title = " + ly_string(score.title) + r" tagline = ##f }",
         r"\score { <<",
     ]
+    symbols = any(bar.chords for bar in score.bars)
     for j, track in enumerate(score.tracks):
         drums = _drums(track)
         tab = track.clef == "tab" and not drums
@@ -489,6 +545,8 @@ def lily_bytes(score):
             + (r"\drummode " if drums else "")
             + "{"
         )
+        if symbols and not j:
+            lines.extend(_ly_symbols(score.bars))
         if tab:
             tuning = " ".join(_ly_name(n - track.transpose) for n in reversed(track.strings))
             lines.append(r"\set TabStaff.stringTunings = \stringTuning <" + tuning + ">")
@@ -515,11 +573,13 @@ def lily_bytes(score):
             length = round(bar.quarters * PPQ)
             lanes = [
                 _ly_lane(track, bar, lane, outgoing)
-                for lane in _voices(groups.get((track.id, i), ()), length)
+                for _, lane in _voices(groups.get((track.id, i), ()), length)
             ]
             lines.append(
                 (lanes[0] if len(lanes) == 1 else "<< { " + r" } \\ { ".join(lanes) + " } >>") + " |"
             )
+        if symbols and not j:
+            lines.append("} >>")
         lines.append("}")
     lines.append(r">> \layout { } }")
     return "\n".join(lines).encode()
