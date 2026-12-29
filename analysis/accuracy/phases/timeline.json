@@ -1,0 +1,82 @@
+{
+  "original": {
+    "agreement_while_either_sounds": {
+      "Soprano": 0.47746584919866625,
+      "Violin I": 0.6269349064690163,
+      "Violin II": 0.6567643907665336,
+      "Basso continuo": 0.6413557668861254
+    },
+    "exchanged_violin_seconds": 0.0,
+    "bass_octave_disagreement_seconds": 24.77
+  },
+  "reviewed": {
+    "agreement_while_either_sounds": {
+      "Soprano": 0.47260843073173436,
+      "Violin I": 0.6219176686366416,
+      "Violin II": 0.6450633902785257,
+      "Basso continuo": 0.646831982817534
+    },
+    "exchanged_violin_seconds": 0.0,
+    "bass_octave_disagreement_seconds": 27.29
+  },
+  "signals": [
+    {
+      "reason": "Another pitch has independent onset support.",
+      "count": 416,
+      "first_bars": [
+        2,
+        3,
+        5,
+        6,
+        7,
+        8
+      ]
+    },
+    {
+      "reason": "Sustained vocal pitch inside a written rest.",
+      "count": 4,
+      "first_bars": [
+        78,
+        89,
+        163,
+        180
+      ]
+    },
+    {
+      "reason": "Unassigned attack during a rest.",
+      "count": 8,
+      "first_bars": [
+        70,
+        85,
+        101,
+        115,
+        116,
+        117
+      ]
+    },
+    {
+      "reason": "Very quiet vocal stem. Check the full mix for bleed or dropout.",
+      "count": 54,
+      "first_bars": [
+        1,
+        28,
+        31,
+        32,
+        33,
+        36
+      ]
+    },
+    {
+      "reason": "Vocal contour disagrees with the written pitch.",
+      "count": 8,
+      "first_bars": [
+        43,
+        130,
+        139,
+        152,
+        161,
+        165
+      ]
+    }
+  ]
+}

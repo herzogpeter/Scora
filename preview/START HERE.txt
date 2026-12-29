@@ -1,0 +1,47 @@
+SCORA   /   Baroque aria studio   /   Preview 1
+
+Extract the entire ZIP into a writable folder. The preview runs locally and
+opens in your normal web browser. No GitHub account, Node.js or AI login
+is needed once you have this ZIP.
+
+GET STARTED
+
+1. Have Python 3.11 or 3.12 with pip installed from https://www.python.org/downloads/
+   or use an existing installation of uv. Use 64-bit Python.
+
+2. On Mac, double-click Start Scora.command. On Windows, double-click
+   Start Scora.cmd. On Linux, run python3 start_scora.py from this folder.
+   If you prefer a terminal, use python3 start_scora.py on Mac or
+   py -3 start_scora.py on Windows. Linux needs the Python venv module.
+
+3. The first start downloads the Python libraries and Basic Pitch model.
+   This can take a few minutes. Keep the terminal open. Your browser
+   will open the local studio. If it doesn't, open the address printed
+   in the terminal. Press Ctrl+C in that terminal to quit.
+
+TRY THE STUDY
+
+Play Ombra di sera, the included 24-bar practice piece. Select an item
+under Findings to jump to the music. Loop the bar, compare the recording
+with score playback, edit a note, then try Undo. Export MusicXML or MIDI.
+
+To try a recording you have permission to use, select Import audio.
+Transcription produces an editable draft. Historical review scores
+describe rule findings. They do not measure transcription accuracy.
+
+OPTIONAL FEATURES
+
+For voice separation, stop the preview, then run the same command with
+--demucs (for example, python3 start_scora.py --demucs). This downloads
+about 158 MiB from Hugging Face and verifies the file. Restart normally
+after that. Without it, Basic Pitch analyzes the mix. PDF preview requires
+LilyPond on PATH. GPT review uses your own compatible signed-in Codex
+installation and sends the chosen material to the model only on request.
+
+FILES AND HELP
+
+The terminal prints your project folder. It is separate from the ZIP.
+Projects include your recordings. Keep them private and back them up.
+To send feedback, include your OS, what you clicked, and any error text.
+Omit recordings, credentials and private paths. If a download fails, check
+the connection and relaunch. If necessary, extract a fresh copy of the ZIP.

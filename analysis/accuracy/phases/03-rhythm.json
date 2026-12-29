@@ -1,0 +1,1100 @@
+{
+  "scope": "Synthetic 24-bar study only. Four written parts. No keyboard target.",
+  "input_sha256": "79bd33c57d0d84169f6c2030d4ffaf312aa043b723359651c7f73a9ed539ccc8",
+  "versions": {
+    "numpy": "2.4.6",
+    "scipy": "1.17.1",
+    "onnxruntime": "1.32.0",
+    "basic-pitch": "0.4.0"
+  },
+  "reference_bpm": 72.0,
+  "detected_bpm": 72,
+  "fitted_bars": 24,
+  "runs": [
+    {
+      "demucs": false,
+      "timing": "known",
+      "grid": 8,
+      "sounding_slots": {
+        "matched": 1308,
+        "reference": 1536,
+        "estimated": 1486,
+        "precision": 0.8802153432032301,
+        "recall": 0.8515625,
+        "f1": 0.8656518861681006
+      },
+      "onset_without_part": {
+        "matched": 349,
+        "reference": 384,
+        "estimated": 401,
+        "precision": 0.8703241895261845,
+        "recall": 0.9088541666666666,
+        "f1": 0.889171974522293
+      },
+      "onset_with_part": {
+        "matched": 325,
+        "reference": 384,
+        "estimated": 401,
+        "precision": 0.8104738154613467,
+        "recall": 0.8463541666666666,
+        "f1": 0.8280254777070064
+      },
+      "exact": {
+        "matched": 294,
+        "reference": 384,
+        "estimated": 401,
+        "precision": 0.7331670822942643,
+        "recall": 0.765625,
+        "f1": 0.7490445859872611
+      },
+      "macro_f1": 0.7415329768270946,
+      "by_staff": {
+        "Soprano": {
+          "onset": {
+            "matched": 99,
+            "reference": 104,
+            "estimated": 127,
+            "precision": 0.7795275590551181,
+            "recall": 0.9519230769230769,
+            "f1": 0.8571428571428571
+          },
+          "exact": {
+            "matched": 84,
+            "reference": 104,
+            "estimated": 127,
+            "precision": 0.6614173228346457,
+            "recall": 0.8076923076923077,
+            "f1": 0.7272727272727273
+          }
+        },
+        "Violin I": {
+          "onset": {
+            "matched": 108,
+            "reference": 132,
+            "estimated": 123,
+            "precision": 0.8780487804878049,
+            "recall": 0.8181818181818182,
+            "f1": 0.8470588235294118
+          },
+          "exact": {
+            "matched": 100,
+            "reference": 132,
+            "estimated": 123,
+            "precision": 0.8130081300813008,
+            "recall": 0.7575757575757576,
+            "f1": 0.7843137254901961
+          }
+        },
+        "Violin II": {
+          "onset": {
+            "matched": 42,
+            "reference": 71,
+            "estimated": 72,
+            "precision": 0.5833333333333334,
+            "recall": 0.5915492957746479,
+            "f1": 0.5874125874125874
+          },
+          "exact": {
+            "matched": 38,
+            "reference": 71,
+            "estimated": 72,
+            "precision": 0.5277777777777778,
+            "recall": 0.5352112676056338,
+            "f1": 0.5314685314685315
+          }
+        },
+        "Basso continuo": {
+          "onset": {
+            "matched": 76,
+            "reference": 77,
+            "estimated": 79,
+            "precision": 0.9620253164556962,
+            "recall": 0.987012987012987,
+            "f1": 0.9743589743589743
+          },
+          "exact": {
+            "matched": 72,
+            "reference": 77,
+            "estimated": 79,
+            "precision": 0.9113924050632911,
+            "recall": 0.935064935064935,
+            "f1": 0.9230769230769231
+          }
+        }
+      },
+      "confidence_bins": {
+        "below_65": {
+          "matched": 101,
+          "reference": 384,
+          "estimated": 158,
+          "precision": 0.6392405063291139,
+          "recall": 0.2630208333333333,
+          "f1": 0.3726937269372694
+        },
+        "at_least_65": {
+          "matched": 193,
+          "reference": 384,
+          "estimated": 243,
+          "precision": 0.7942386831275721,
+          "recall": 0.5026041666666666,
+          "f1": 0.6156299840510366
+        }
+      }
+    },
+    {
+      "demucs": false,
+      "timing": "known",
+      "grid": 16,
+      "sounding_slots": {
+        "matched": 1247,
+        "reference": 1536,
+        "estimated": 1493,
+        "precision": 0.8352310783657066,
+        "recall": 0.8118489583333334,
+        "f1": 0.823374050841862
+      },
+      "onset_without_part": {
+        "matched": 349,
+        "reference": 384,
+        "estimated": 501,
+        "precision": 0.6966067864271457,
+        "recall": 0.9088541666666666,
+        "f1": 0.7887005649717514
+      },
+      "onset_with_part": {
+        "matched": 309,
+        "reference": 384,
+        "estimated": 501,
+        "precision": 0.6167664670658682,
+        "recall": 0.8046875,
+        "f1": 0.6983050847457627
+      },
+      "exact": {
+        "matched": 245,
+        "reference": 384,
+        "estimated": 501,
+        "precision": 0.48902195608782434,
+        "recall": 0.6380208333333334,
+        "f1": 0.5536723163841808
+      },
+      "macro_f1": 0.5908995200581448,
+      "by_staff": {
+        "Soprano": {
+          "onset": {
+            "matched": 91,
+            "reference": 104,
+            "estimated": 188,
+            "precision": 0.48404255319148937,
+            "recall": 0.875,
+            "f1": 0.6232876712328768
+          },
+          "exact": {
+            "matched": 44,
+            "reference": 104,
+            "estimated": 188,
+            "precision": 0.23404255319148937,
+            "recall": 0.4230769230769231,
+            "f1": 0.3013698630136986
+          }
+        },
+        "Violin I": {
+          "onset": {
+            "matched": 99,
+            "reference": 132,
+            "estimated": 139,
+            "precision": 0.7122302158273381,
+            "recall": 0.75,
+            "f1": 0.7306273062730627
+          },
+          "exact": {
+            "matched": 88,
+            "reference": 132,
+            "estimated": 139,
+            "precision": 0.6330935251798561,
+            "recall": 0.6666666666666666,
+            "f1": 0.6494464944649446
+          }
+        },
+        "Violin II": {
+          "onset": {
+            "matched": 42,
+            "reference": 71,
+            "estimated": 93,
+            "precision": 0.45161290322580644,
+            "recall": 0.5915492957746479,
+            "f1": 0.5121951219512195
+          },
+          "exact": {
+            "matched": 38,
+            "reference": 71,
+            "estimated": 93,
+            "precision": 0.40860215053763443,
+            "recall": 0.5352112676056338,
+            "f1": 0.4634146341463415
+          }
+        },
+        "Basso continuo": {
+          "onset": {
+            "matched": 77,
+            "reference": 77,
+            "estimated": 81,
+            "precision": 0.9506172839506173,
+            "recall": 1.0,
+            "f1": 0.9746835443037974
+          },
+          "exact": {
+            "matched": 75,
+            "reference": 77,
+            "estimated": 81,
+            "precision": 0.9259259259259259,
+            "recall": 0.974025974025974,
+            "f1": 0.9493670886075949
+          }
+        }
+      },
+      "confidence_bins": {
+        "below_65": {
+          "matched": 88,
+          "reference": 384,
+          "estimated": 211,
+          "precision": 0.41706161137440756,
+          "recall": 0.22916666666666666,
+          "f1": 0.2957983193277311
+        },
+        "at_least_65": {
+          "matched": 157,
+          "reference": 384,
+          "estimated": 290,
+          "precision": 0.5413793103448276,
+          "recall": 0.4088541666666667,
+          "f1": 0.4658753709198813
+        }
+      }
+    },
+    {
+      "demucs": false,
+      "timing": "detected",
+      "grid": 8,
+      "sounding_slots": {
+        "matched": 1308,
+        "reference": 1536,
+        "estimated": 1486,
+        "precision": 0.8802153432032301,
+        "recall": 0.8515625,
+        "f1": 0.8656518861681006
+      },
+      "onset_without_part": {
+        "matched": 349,
+        "reference": 384,
+        "estimated": 401,
+        "precision": 0.8703241895261845,
+        "recall": 0.9088541666666666,
+        "f1": 0.889171974522293
+      },
+      "onset_with_part": {
+        "matched": 325,
+        "reference": 384,
+        "estimated": 401,
+        "precision": 0.8104738154613467,
+        "recall": 0.8463541666666666,
+        "f1": 0.8280254777070064
+      },
+      "exact": {
+        "matched": 294,
+        "reference": 384,
+        "estimated": 401,
+        "precision": 0.7331670822942643,
+        "recall": 0.765625,
+        "f1": 0.7490445859872611
+      },
+      "macro_f1": 0.7415329768270946,
+      "by_staff": {
+        "Soprano": {
+          "onset": {
+            "matched": 99,
+            "reference": 104,
+            "estimated": 127,
+            "precision": 0.7795275590551181,
+            "recall": 0.9519230769230769,
+            "f1": 0.8571428571428571
+          },
+          "exact": {
+            "matched": 84,
+            "reference": 104,
+            "estimated": 127,
+            "precision": 0.6614173228346457,
+            "recall": 0.8076923076923077,
+            "f1": 0.7272727272727273
+          }
+        },
+        "Violin I": {
+          "onset": {
+            "matched": 108,
+            "reference": 132,
+            "estimated": 123,
+            "precision": 0.8780487804878049,
+            "recall": 0.8181818181818182,
+            "f1": 0.8470588235294118
+          },
+          "exact": {
+            "matched": 100,
+            "reference": 132,
+            "estimated": 123,
+            "precision": 0.8130081300813008,
+            "recall": 0.7575757575757576,
+            "f1": 0.7843137254901961
+          }
+        },
+        "Violin II": {
+          "onset": {
+            "matched": 42,
+            "reference": 71,
+            "estimated": 72,
+            "precision": 0.5833333333333334,
+            "recall": 0.5915492957746479,
+            "f1": 0.5874125874125874
+          },
+          "exact": {
+            "matched": 38,
+            "reference": 71,
+            "estimated": 72,
+            "precision": 0.5277777777777778,
+            "recall": 0.5352112676056338,
+            "f1": 0.5314685314685315
+          }
+        },
+        "Basso continuo": {
+          "onset": {
+            "matched": 76,
+            "reference": 77,
+            "estimated": 79,
+            "precision": 0.9620253164556962,
+            "recall": 0.987012987012987,
+            "f1": 0.9743589743589743
+          },
+          "exact": {
+            "matched": 72,
+            "reference": 77,
+            "estimated": 79,
+            "precision": 0.9113924050632911,
+            "recall": 0.935064935064935,
+            "f1": 0.9230769230769231
+          }
+        }
+      },
+      "confidence_bins": {
+        "below_65": {
+          "matched": 101,
+          "reference": 384,
+          "estimated": 158,
+          "precision": 0.6392405063291139,
+          "recall": 0.2630208333333333,
+          "f1": 0.3726937269372694
+        },
+        "at_least_65": {
+          "matched": 193,
+          "reference": 384,
+          "estimated": 243,
+          "precision": 0.7942386831275721,
+          "recall": 0.5026041666666666,
+          "f1": 0.6156299840510366
+        }
+      }
+    },
+    {
+      "demucs": false,
+      "timing": "detected",
+      "grid": 16,
+      "sounding_slots": {
+        "matched": 1247,
+        "reference": 1536,
+        "estimated": 1493,
+        "precision": 0.8352310783657066,
+        "recall": 0.8118489583333334,
+        "f1": 0.823374050841862
+      },
+      "onset_without_part": {
+        "matched": 349,
+        "reference": 384,
+        "estimated": 501,
+        "precision": 0.6966067864271457,
+        "recall": 0.9088541666666666,
+        "f1": 0.7887005649717514
+      },
+      "onset_with_part": {
+        "matched": 309,
+        "reference": 384,
+        "estimated": 501,
+        "precision": 0.6167664670658682,
+        "recall": 0.8046875,
+        "f1": 0.6983050847457627
+      },
+      "exact": {
+        "matched": 245,
+        "reference": 384,
+        "estimated": 501,
+        "precision": 0.48902195608782434,
+        "recall": 0.6380208333333334,
+        "f1": 0.5536723163841808
+      },
+      "macro_f1": 0.5908995200581448,
+      "by_staff": {
+        "Soprano": {
+          "onset": {
+            "matched": 91,
+            "reference": 104,
+            "estimated": 188,
+            "precision": 0.48404255319148937,
+            "recall": 0.875,
+            "f1": 0.6232876712328768
+          },
+          "exact": {
+            "matched": 44,
+            "reference": 104,
+            "estimated": 188,
+            "precision": 0.23404255319148937,
+            "recall": 0.4230769230769231,
+            "f1": 0.3013698630136986
+          }
+        },
+        "Violin I": {
+          "onset": {
+            "matched": 99,
+            "reference": 132,
+            "estimated": 139,
+            "precision": 0.7122302158273381,
+            "recall": 0.75,
+            "f1": 0.7306273062730627
+          },
+          "exact": {
+            "matched": 88,
+            "reference": 132,
+            "estimated": 139,
+            "precision": 0.6330935251798561,
+            "recall": 0.6666666666666666,
+            "f1": 0.6494464944649446
+          }
+        },
+        "Violin II": {
+          "onset": {
+            "matched": 42,
+            "reference": 71,
+            "estimated": 93,
+            "precision": 0.45161290322580644,
+            "recall": 0.5915492957746479,
+            "f1": 0.5121951219512195
+          },
+          "exact": {
+            "matched": 38,
+            "reference": 71,
+            "estimated": 93,
+            "precision": 0.40860215053763443,
+            "recall": 0.5352112676056338,
+            "f1": 0.4634146341463415
+          }
+        },
+        "Basso continuo": {
+          "onset": {
+            "matched": 77,
+            "reference": 77,
+            "estimated": 81,
+            "precision": 0.9506172839506173,
+            "recall": 1.0,
+            "f1": 0.9746835443037974
+          },
+          "exact": {
+            "matched": 75,
+            "reference": 77,
+            "estimated": 81,
+            "precision": 0.9259259259259259,
+            "recall": 0.974025974025974,
+            "f1": 0.9493670886075949
+          }
+        }
+      },
+      "confidence_bins": {
+        "below_65": {
+          "matched": 88,
+          "reference": 384,
+          "estimated": 211,
+          "precision": 0.41706161137440756,
+          "recall": 0.22916666666666666,
+          "f1": 0.2957983193277311
+        },
+        "at_least_65": {
+          "matched": 157,
+          "reference": 384,
+          "estimated": 290,
+          "precision": 0.5413793103448276,
+          "recall": 0.4088541666666667,
+          "f1": 0.4658753709198813
+        }
+      }
+    },
+    {
+      "demucs": true,
+      "timing": "known",
+      "grid": 8,
+      "sounding_slots": {
+        "matched": 1186,
+        "reference": 1536,
+        "estimated": 1394,
+        "precision": 0.8507890961262554,
+        "recall": 0.7721354166666666,
+        "f1": 0.8095563139931741
+      },
+      "onset_without_part": {
+        "matched": 340,
+        "reference": 384,
+        "estimated": 389,
+        "precision": 0.8740359897172236,
+        "recall": 0.8854166666666666,
+        "f1": 0.8796895213454075
+      },
+      "onset_with_part": {
+        "matched": 299,
+        "reference": 384,
+        "estimated": 389,
+        "precision": 0.7686375321336761,
+        "recall": 0.7786458333333334,
+        "f1": 0.7736093143596378
+      },
+      "exact": {
+        "matched": 265,
+        "reference": 384,
+        "estimated": 389,
+        "precision": 0.6812339331619537,
+        "recall": 0.6901041666666666,
+        "f1": 0.685640362225097
+      },
+      "macro_f1": 0.6898523454088493,
+      "by_staff": {
+        "Soprano": {
+          "onset": {
+            "matched": 77,
+            "reference": 104,
+            "estimated": 98,
+            "precision": 0.7857142857142857,
+            "recall": 0.7403846153846154,
+            "f1": 0.7623762376237624
+          },
+          "exact": {
+            "matched": 60,
+            "reference": 104,
+            "estimated": 98,
+            "precision": 0.6122448979591837,
+            "recall": 0.5769230769230769,
+            "f1": 0.594059405940594
+          }
+        },
+        "Violin I": {
+          "onset": {
+            "matched": 99,
+            "reference": 132,
+            "estimated": 129,
+            "precision": 0.7674418604651163,
+            "recall": 0.75,
+            "f1": 0.7586206896551724
+          },
+          "exact": {
+            "matched": 91,
+            "reference": 132,
+            "estimated": 129,
+            "precision": 0.7054263565891473,
+            "recall": 0.6893939393939394,
+            "f1": 0.6973180076628352
+          }
+        },
+        "Violin II": {
+          "onset": {
+            "matched": 46,
+            "reference": 71,
+            "estimated": 83,
+            "precision": 0.5542168674698795,
+            "recall": 0.647887323943662,
+            "f1": 0.5974025974025974
+          },
+          "exact": {
+            "matched": 39,
+            "reference": 71,
+            "estimated": 83,
+            "precision": 0.46987951807228917,
+            "recall": 0.5492957746478874,
+            "f1": 0.5064935064935064
+          }
+        },
+        "Basso continuo": {
+          "onset": {
+            "matched": 77,
+            "reference": 77,
+            "estimated": 79,
+            "precision": 0.9746835443037974,
+            "recall": 1.0,
+            "f1": 0.9871794871794872
+          },
+          "exact": {
+            "matched": 75,
+            "reference": 77,
+            "estimated": 79,
+            "precision": 0.9493670886075949,
+            "recall": 0.974025974025974,
+            "f1": 0.9615384615384616
+          }
+        }
+      },
+      "confidence_bins": {
+        "below_65": {
+          "matched": 99,
+          "reference": 384,
+          "estimated": 160,
+          "precision": 0.61875,
+          "recall": 0.2578125,
+          "f1": 0.3639705882352941
+        },
+        "at_least_65": {
+          "matched": 166,
+          "reference": 384,
+          "estimated": 229,
+          "precision": 0.7248908296943232,
+          "recall": 0.4322916666666667,
+          "f1": 0.5415986949429038
+        }
+      }
+    },
+    {
+      "demucs": true,
+      "timing": "known",
+      "grid": 16,
+      "sounding_slots": {
+        "matched": 1095,
+        "reference": 1536,
+        "estimated": 1380,
+        "precision": 0.7934782608695652,
+        "recall": 0.712890625,
+        "f1": 0.7510288065843621
+      },
+      "onset_without_part": {
+        "matched": 333,
+        "reference": 384,
+        "estimated": 482,
+        "precision": 0.6908713692946058,
+        "recall": 0.8671875,
+        "f1": 0.76905311778291
+      },
+      "onset_with_part": {
+        "matched": 274,
+        "reference": 384,
+        "estimated": 482,
+        "precision": 0.5684647302904564,
+        "recall": 0.7135416666666666,
+        "f1": 0.6327944572748267
+      },
+      "exact": {
+        "matched": 214,
+        "reference": 384,
+        "estimated": 482,
+        "precision": 0.44398340248962653,
+        "recall": 0.5572916666666666,
+        "f1": 0.4942263279445728
+      },
+      "macro_f1": 0.5290329690735758,
+      "by_staff": {
+        "Soprano": {
+          "onset": {
+            "matched": 66,
+            "reference": 104,
+            "estimated": 147,
+            "precision": 0.4489795918367347,
+            "recall": 0.6346153846153846,
+            "f1": 0.5258964143426295
+          },
+          "exact": {
+            "matched": 29,
+            "reference": 104,
+            "estimated": 147,
+            "precision": 0.19727891156462585,
+            "recall": 0.27884615384615385,
+            "f1": 0.23107569721115537
+          }
+        },
+        "Violin I": {
+          "onset": {
+            "matched": 89,
+            "reference": 132,
+            "estimated": 150,
+            "precision": 0.5933333333333334,
+            "recall": 0.6742424242424242,
+            "f1": 0.6312056737588653
+          },
+          "exact": {
+            "matched": 75,
+            "reference": 132,
+            "estimated": 150,
+            "precision": 0.5,
+            "recall": 0.5681818181818182,
+            "f1": 0.5319148936170213
+          }
+        },
+        "Violin II": {
+          "onset": {
+            "matched": 42,
+            "reference": 71,
+            "estimated": 105,
+            "precision": 0.4,
+            "recall": 0.5915492957746479,
+            "f1": 0.4772727272727273
+          },
+          "exact": {
+            "matched": 35,
+            "reference": 71,
+            "estimated": 105,
+            "precision": 0.3333333333333333,
+            "recall": 0.49295774647887325,
+            "f1": 0.3977272727272727
+          }
+        },
+        "Basso continuo": {
+          "onset": {
+            "matched": 77,
+            "reference": 77,
+            "estimated": 80,
+            "precision": 0.9625,
+            "recall": 1.0,
+            "f1": 0.9808917197452229
+          },
+          "exact": {
+            "matched": 75,
+            "reference": 77,
+            "estimated": 80,
+            "precision": 0.9375,
+            "recall": 0.974025974025974,
+            "f1": 0.9554140127388535
+          }
+        }
+      },
+      "confidence_bins": {
+        "below_65": {
+          "matched": 80,
+          "reference": 384,
+          "estimated": 226,
+          "precision": 0.35398230088495575,
+          "recall": 0.20833333333333334,
+          "f1": 0.26229508196721313
+        },
+        "at_least_65": {
+          "matched": 134,
+          "reference": 384,
+          "estimated": 256,
+          "precision": 0.5234375,
+          "recall": 0.3489583333333333,
+          "f1": 0.41875
+        }
+      }
+    },
+    {
+      "demucs": true,
+      "timing": "detected",
+      "grid": 8,
+      "sounding_slots": {
+        "matched": 1186,
+        "reference": 1536,
+        "estimated": 1394,
+        "precision": 0.8507890961262554,
+        "recall": 0.7721354166666666,
+        "f1": 0.8095563139931741
+      },
+      "onset_without_part": {
+        "matched": 340,
+        "reference": 384,
+        "estimated": 389,
+        "precision": 0.8740359897172236,
+        "recall": 0.8854166666666666,
+        "f1": 0.8796895213454075
+      },
+      "onset_with_part": {
+        "matched": 299,
+        "reference": 384,
+        "estimated": 389,
+        "precision": 0.7686375321336761,
+        "recall": 0.7786458333333334,
+        "f1": 0.7736093143596378
+      },
+      "exact": {
+        "matched": 265,
+        "reference": 384,
+        "estimated": 389,
+        "precision": 0.6812339331619537,
+        "recall": 0.6901041666666666,
+        "f1": 0.685640362225097
+      },
+      "macro_f1": 0.6898523454088493,
+      "by_staff": {
+        "Soprano": {
+          "onset": {
+            "matched": 77,
+            "reference": 104,
+            "estimated": 98,
+            "precision": 0.7857142857142857,
+            "recall": 0.7403846153846154,
+            "f1": 0.7623762376237624
+          },
+          "exact": {
+            "matched": 60,
+            "reference": 104,
+            "estimated": 98,
+            "precision": 0.6122448979591837,
+            "recall": 0.5769230769230769,
+            "f1": 0.594059405940594
+          }
+        },
+        "Violin I": {
+          "onset": {
+            "matched": 99,
+            "reference": 132,
+            "estimated": 129,
+            "precision": 0.7674418604651163,
+            "recall": 0.75,
+            "f1": 0.7586206896551724
+          },
+          "exact": {
+            "matched": 91,
+            "reference": 132,
+            "estimated": 129,
+            "precision": 0.7054263565891473,
+            "recall": 0.6893939393939394,
+            "f1": 0.6973180076628352
+          }
+        },
+        "Violin II": {
+          "onset": {
+            "matched": 46,
+            "reference": 71,
+            "estimated": 83,
+            "precision": 0.5542168674698795,
+            "recall": 0.647887323943662,
+            "f1": 0.5974025974025974
+          },
+          "exact": {
+            "matched": 39,
+            "reference": 71,
+            "estimated": 83,
+            "precision": 0.46987951807228917,
+            "recall": 0.5492957746478874,
+            "f1": 0.5064935064935064
+          }
+        },
+        "Basso continuo": {
+          "onset": {
+            "matched": 77,
+            "reference": 77,
+            "estimated": 79,
+            "precision": 0.9746835443037974,
+            "recall": 1.0,
+            "f1": 0.9871794871794872
+          },
+          "exact": {
+            "matched": 75,
+            "reference": 77,
+            "estimated": 79,
+            "precision": 0.9493670886075949,
+            "recall": 0.974025974025974,
+            "f1": 0.9615384615384616
+          }
+        }
+      },
+      "confidence_bins": {
+        "below_65": {
+          "matched": 99,
+          "reference": 384,
+          "estimated": 160,
+          "precision": 0.61875,
+          "recall": 0.2578125,
+          "f1": 0.3639705882352941
+        },
+        "at_least_65": {
+          "matched": 166,
+          "reference": 384,
+          "estimated": 229,
+          "precision": 0.7248908296943232,
+          "recall": 0.4322916666666667,
+          "f1": 0.5415986949429038
+        }
+      }
+    },
+    {
+      "demucs": true,
+      "timing": "detected",
+      "grid": 16,
+      "sounding_slots": {
+        "matched": 1095,
+        "reference": 1536,
+        "estimated": 1380,
+        "precision": 0.7934782608695652,
+        "recall": 0.712890625,
+        "f1": 0.7510288065843621
+      },
+      "onset_without_part": {
+        "matched": 333,
+        "reference": 384,
+        "estimated": 482,
+        "precision": 0.6908713692946058,
+        "recall": 0.8671875,
+        "f1": 0.76905311778291
+      },
+      "onset_with_part": {
+        "matched": 274,
+        "reference": 384,
+        "estimated": 482,
+        "precision": 0.5684647302904564,
+        "recall": 0.7135416666666666,
+        "f1": 0.6327944572748267
+      },
+      "exact": {
+        "matched": 214,
+        "reference": 384,
+        "estimated": 482,
+        "precision": 0.44398340248962653,
+        "recall": 0.5572916666666666,
+        "f1": 0.4942263279445728
+      },
+      "macro_f1": 0.5290329690735758,
+      "by_staff": {
+        "Soprano": {
+          "onset": {
+            "matched": 66,
+            "reference": 104,
+            "estimated": 147,
+            "precision": 0.4489795918367347,
+            "recall": 0.6346153846153846,
+            "f1": 0.5258964143426295
+          },
+          "exact": {
+            "matched": 29,
+            "reference": 104,
+            "estimated": 147,
+            "precision": 0.19727891156462585,
+            "recall": 0.27884615384615385,
+            "f1": 0.23107569721115537
+          }
+        },
+        "Violin I": {
+          "onset": {
+            "matched": 89,
+            "reference": 132,
+            "estimated": 150,
+            "precision": 0.5933333333333334,
+            "recall": 0.6742424242424242,
+            "f1": 0.6312056737588653
+          },
+          "exact": {
+            "matched": 75,
+            "reference": 132,
+            "estimated": 150,
+            "precision": 0.5,
+            "recall": 0.5681818181818182,
+            "f1": 0.5319148936170213
+          }
+        },
+        "Violin II": {
+          "onset": {
+            "matched": 42,
+            "reference": 71,
+            "estimated": 105,
+            "precision": 0.4,
+            "recall": 0.5915492957746479,
+            "f1": 0.4772727272727273
+          },
+          "exact": {
+            "matched": 35,
+            "reference": 71,
+            "estimated": 105,
+            "precision": 0.3333333333333333,
+            "recall": 0.49295774647887325,
+            "f1": 0.3977272727272727
+          }
+        },
+        "Basso continuo": {
+          "onset": {
+            "matched": 77,
+            "reference": 77,
+            "estimated": 80,
+            "precision": 0.9625,
+            "recall": 1.0,
+            "f1": 0.9808917197452229
+          },
+          "exact": {
+            "matched": 75,
+            "reference": 77,
+            "estimated": 80,
+            "precision": 0.9375,
+            "recall": 0.974025974025974,
+            "f1": 0.9554140127388535
+          }
+        }
+      },
+      "confidence_bins": {
+        "below_65": {
+          "matched": 80,
+          "reference": 384,
+          "estimated": 227,
+          "precision": 0.3524229074889868,
+          "recall": 0.20833333333333334,
+          "f1": 0.2618657937806874
+        },
+        "at_least_65": {
+          "matched": 134,
+          "reference": 384,
+          "estimated": 255,
+          "precision": 0.5254901960784314,
+          "recall": 0.3489583333333333,
+          "f1": 0.4194053208137715
+        }
+      }
+    }
+  ],
+  "phase": "03-rhythm",
+  "files": {
+    "analysis/accuracy/benchmark.py": "42a0aff61f6197acc04932d6db48ed17b0f770cfeea36100547f9bbc91a8677e",
+    "server/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "server/__main__.py": "e7998d35bc3957e6740a004d2b3a61acc272399d0b2c91d52f953674877f13c1",
+    "server/accuracy.py": "abb0d29840cc41249e6a5659e3a3e8f8f6fae94a8fe953e45cf4ceb8a4fdad3d",
+    "server/alignment.py": "a873864744f59236e929dcca85423f0ac5390f9589823d5244791f3a8e37d98f",
+    "server/assignment.py": "950597513c8cbd45cb4a9b2d32a306e3d167097adb7cf63b5a5d3c0819d007b9",
+    "server/audio.py": "6d3a72f726ea9eb59df2a93834a6e4e1c9aacc4ce25090320ce971d4bef6fff7",
+    "server/codex.py": "1d47ae448a47f1d76493e67cbee2c0c7ff835cfe5e19f4a480af4f27665555c5",
+    "server/continuo.py": "18b5c26faf1089e931efcb6de477cb4c44bc13f1882afbc940cb4ef061683d1d",
+    "server/editions.py": "1a984fa4efec3021dfb0490dcec9e0777396023e4bb8f35af0f48865ee5d23d0",
+    "server/editorial.py": "18fa13e8e4bf02976beba1a96e44eebdd3bf6843d675aaafdf38eda6d860d634",
+    "server/exports.py": "ae948c224f700cd6fd945ef7d163c71f6ef962f1142b4d7a691eb366f0cfdd18",
+    "server/grid_preview.py": "24b326d08c3be58b12521e759a37e042a50495cd4a623b06d2e42d409302f8e7",
+    "server/historical.py": "55f2d42a3289514eca8e08aa118e11aeb2f6a3c0ce5c5f0327d66d131d703e6e",
+    "server/main.py": "0d04e5b10ba7d36580bb2a64f2196ac4d448be8872167b527f95d4ea78ba754f",
+    "server/music.py": "7fb29d5844077d248464f9e1c494edcc7a88a03077a60f4eb2494e1757e9edd8",
+    "server/ornaments.py": "87954d56727a2c15c11a7962f4b18cae00706b4f38fe940814058964483dd552",
+    "server/preview.py": "5d893cd6ddd1788e5e10c2c1c6934b1eb86dae65457cdfbdd9762c217272853f",
+    "server/reference.py": "7832c1752adef9773d501538d60b05eab7b26a6d49da3c8ffd6b04bbd862a5d3",
+    "server/rules.py": "487198d19716e43e7fa09f0b14c557b39d9fb67419f1b4846baf1aa8d7b95c55",
+    "server/score_alignment.py": "ca6961b0dc71d9943bde6b4975b1e8fb39edbd34423f94c7d03fdd9f0c9e3adb",
+    "server/strings.py": "9a24a4cda12c8a30ff5e0017c2b326d968e9caed35278b46c9c970b22ddfc8ce",
+    "server/study.py": "9b0577e1adc7615de9848bbaa512cb6a3f3ff89fb9e038646b0f6de2d3ebcc55",
+    "server/tracking.py": "3bad40cfd7d79c43083046bba03a36ec5ca2c6eef0bf0878305602d1ad20a447",
+    "server/ultra.py": "0a29fea443b86ad92f7093957e038a0fdbbf648cbef5e9ee91f5f5d34c6bf607"
+  },
+  "probes": [
+    {
+      "vibrato_cents": 0,
+      "rests_in_64_slots": 0,
+      "attacks": 1,
+      "tie_elements": 14
+    },
+    {
+      "vibrato_cents": 90,
+      "rests_in_64_slots": 0,
+      "attacks": 1,
+      "tie_elements": 14
+    },
+    {
+      "bass": 36
+    }
+  ]
+}

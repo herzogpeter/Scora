@@ -1,0 +1,37 @@
+.edit .expression .row {
+  margin-top: 4px;
+}
+.expression .clue,
+.expression .ornament-buttons {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.expression .clue {
+  background: var(--base);
+  padding: 9px 10px;
+  border-radius: 7px;
+  font-size: 12px;
+}
+.expression .clue span {
+  flex: 1;
+  min-width: 200px;
+}
+.expression button {
+  font-size: 12px;
+  height: 30px;
+}
+.ornament-buttons button {
+  text-transform: capitalize;
+}
+.ornament-buttons button[aria-pressed='true'] {
+  color: var(--accent);
+  border-color: var(--accent);
+}
+.micro-shift input[type='range'] {
+  width: 100%;
+  accent-color: var(--accent);
+  cursor: ew-resize;
+  height: 19px;
+}

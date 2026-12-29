@@ -1,0 +1,42 @@
+.structural-change {
+  display: grid;
+  gap: 8px;
+  padding: 9px 12px;
+  background: #15161c;
+  border-radius: 6px;
+}
+.structural-change > div {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr);
+  align-items: baseline;
+  gap: 5px;
+}
+.structural-change strong {
+  grid-column: 1/-1;
+}
+.structural-change span {
+  color: var(--muted);
+  font-size: 12px;
+}
+.structural-change code {
+  font: 12px var(--mono);
+}
+.structural-change code:last-child,
+.ai-staged .outlined,
+.edit .ai-origin {
+  color: #d7c9ff;
+}
+.ai-staged .outlined {
+  border-color: var(--accent);
+}
+.edit .ai-origin {
+  font-size: 11px;
+  display: inline-block;
+  padding: 3px 7px;
+  background: #b397ff14;
+  border-radius: 4px;
+}
+.note .ai-origin {
+  width: 100%;
+  text-align: center;
+}

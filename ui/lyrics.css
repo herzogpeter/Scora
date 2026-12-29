@@ -1,0 +1,19 @@
+.lyrics .assign-heading small {
+  color: var(--muted);
+}
+.syllables {
+  display: grid;
+  gap: 10px;
+  grid-template-columns: repeat(auto-fill, minmax(106px, 1fr));
+}
+.syllables label span {
+  color: #86dfd9;
+  font: 12px var(--mono);
+}
+.engraving .score-lyric {
+  display: block;
+  font: 480 1em/1.25 var(--serif);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}

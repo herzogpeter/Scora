@@ -1,0 +1,82 @@
+.assign {
+  margin-top: 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+.assign-heading {
+  width: 100%;
+  padding: 11px 13px;
+}
+.assign-heading small,
+.assign-lane button.uncertain,
+.assign-lane button.uncertain small {
+  color: #fec473;
+}
+.assign-body {
+  padding: 0 13px 13px;
+  display: grid;
+  gap: 9px;
+}
+.assign-lanes {
+  min-width: 0;
+  overflow-x: auto;
+  padding: 4px;
+}
+.assign-lane {
+  display: flex;
+  align-items: stretch;
+  gap: 3px;
+}
+.assign-lane + .assign-lane {
+  margin-top: 4px;
+}
+.assign-lane > span {
+  font-size: 12px;
+  width: 103px;
+  flex-shrink: 0;
+  padding-top: 2px;
+}
+.assign-lane small {
+  display: block;
+  font: 10px var(--mono);
+}
+.assign-lane > span small {
+  margin-top: 2px;
+}
+.assign-lane button {
+  min-width: 29px;
+  height: 37px;
+  flex-basis: 0;
+  background: var(--base);
+  border: 1px solid #3b3d47;
+  font: 12px var(--mono);
+  flex-direction: column;
+  gap: 1px;
+  border-radius: 5px;
+}
+.assign-lane button.uncertain {
+  background: #eaae5514;
+  border-color: #73593a;
+}
+.assign-lane button[aria-pressed='true'] {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+  background: #342f47;
+}
+.assign-targets {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.assign-targets .outlined {
+  font-size: 12px;
+  height: 31px;
+  padding-inline: 9px;
+  gap: 6px;
+}
+.assign-targets kbd {
+  min-width: 17px;
+  margin: 0;
+  padding: 1px 3px;
+  font-size: 11px;
+}

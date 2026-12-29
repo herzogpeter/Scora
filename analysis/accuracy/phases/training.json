@@ -1,0 +1,35 @@
+{
+  "exercises": 128,
+  "first_seed": 0,
+  "last_seed": 127,
+  "validation_seeds": [
+    10001,
+    10016
+  ],
+  "verified_recordings": 0,
+  "scope": "Generated training signals. Validation scores are per candidate, not written note accuracy.",
+  "sha256": "7c5ef4158c41471e2e27a122c0050cc949060c4022381277517f26c6164dfb35",
+  "training_candidates": 46762,
+  "validation_candidates": 5988,
+  "brier": [
+    0.004184626508504152,
+    0.03247513249516487,
+    0.0330667570233345,
+    7.887643005233258e-05,
+    0.014895066618919373
+  ],
+  "labels": [
+    "Soprano",
+    "Violin I",
+    "Violin II",
+    "Basso continuo",
+    "Attack"
+  ],
+  "candidate_f1": [
+    0.9709035222052067,
+    0.7996857816182247,
+    0.8047512991833704,
+    1.0,
+    0.9389312977099237
+  ]
+}

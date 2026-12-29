@@ -1,0 +1,220 @@
+.accuracy-summary {
+  display: grid;
+  width: calc(100% - 2 * var(--padding));
+  margin: 0 var(--padding) 12px;
+  grid-template-columns: 1fr 1fr auto;
+  gap: 10px;
+  padding: 8px 11px;
+  text-align: left;
+  border: 1px solid #423d54;
+  background: #b397ff0b;
+  color: var(--muted);
+  font-size: 11.5px;
+  font-weight: 450;
+}
+.accuracy-summary strong {
+  display: block;
+  padding-top: 2px;
+  font-size: 12.5px;
+  font-weight: 550;
+  color: #e1dafa;
+  font-variant-numeric: tabular-nums;
+}
+.accuracy-summary span + span {
+  border-left: 1px solid #423d54;
+  padding-left: 12px;
+}
+.accuracy-dialog {
+  border: 0;
+  padding: 0;
+  background: none;
+  max-width: 100vw;
+  max-height: 100vh;
+  border-radius: 15px;
+}
+.accuracy-dialog::backdrop {
+  background: #040509a6;
+  backdrop-filter: blur(4px);
+}
+.accuracy-body section + section {
+  margin-top: 19px;
+  padding-top: 19px;
+  border-top: 1px solid #41424b;
+}
+.accuracy-body h3 {
+  margin-bottom: 6px;
+}
+.accuracy-body table {
+  width: 100%;
+  border-collapse: collapse;
+  margin-top: 12px;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.accuracy-body :is(th, td) {
+  padding: 7px 8px;
+  text-align: right;
+  border-bottom: 1px solid var(--border);
+  font-weight: 450;
+}
+.accuracy-body th:first-child {
+  text-align: left;
+}
+.accuracy-body thead {
+  color: var(--muted);
+  background: var(--base);
+}
+.accuracy-body [aria-label='Reference agreement'] tbody tr:first-child {
+  background: #b397ff1c;
+  color: #d6c9ff;
+}
+.accuracy-body details {
+  margin-top: 13px;
+}
+.accuracy-body summary {
+  color: var(--accent);
+  font-size: 12px;
+  cursor: pointer;
+}
+.accuracy-body details p {
+  margin-top: 6px;
+}
+.accuracy-controls {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 12px 0 0;
+}
+.accuracy-controls span {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+  color: var(--muted);
+}
+.accuracy-body .accuracy-error {
+  color: #f8a7ae;
+  margin-top: 8px;
+}
+.accuracy-diff {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1fr auto;
+  width: 100%;
+  font-size: 12px;
+  text-align: left;
+  padding: 8px;
+  margin-top: 3px;
+}
+@media (max-height: 740px) {
+  .accuracy-summary {
+    padding: 5px 9px;
+    margin-bottom: 7px;
+  }
+}
+.accuracy-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  border-radius: 8px;
+  background: var(--base);
+  padding: 4px;
+  margin-bottom: 18px;
+  gap: 4px;
+}
+.accuracy-tabs button {
+  flex: 1;
+  padding: 9px;
+  color: var(--muted);
+}
+.accuracy-tabs button[aria-pressed='true'] {
+  background: #3b384d;
+  color: #eeeaff;
+}
+.edition-fields {
+  border: none;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+}
+.edition-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 12px;
+  margin: 14px 0 8px;
+}
+.edition-fields audio {
+  display: block;
+  width: 100%;
+  height: 36px;
+  margin-top: 12px;
+}
+.edition-fields details .accuracy-controls {
+  align-items: flex-end;
+}
+.edition-fields details label {
+  flex: 1;
+}
+.edition-fields details .editorial-action {
+  margin-top: 6px;
+}
+.accuracy-body [role='status'],
+.accuracy-body [role='alert'] {
+  margin-top: 8px;
+}
+.evidence-title {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 4px 0 8px;
+}
+.evidence-title select {
+  max-width: 46%;
+}
+.evidence-list {
+  list-style: none;
+  padding: 0;
+  margin: 0 0 10px;
+  font-size: 12.5px;
+}
+.evidence-list li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 10px;
+  border-top: 1px solid var(--border);
+  padding: 12px 8px;
+  overflow-wrap: anywhere;
+}
+.evidence-list strong {
+  font-weight: 560;
+}
+.evidence-list .listening {
+  background: #b397ff12;
+}
+.evidence-list .outlined {
+  min-width: 80px;
+}
+.evidence-list small,
+.evidence-list .listening strong {
+  color: #d6c9ff;
+}
+@media (max-width: 600px) {
+  .evidence-list li {
+    grid-template-columns: auto 1fr;
+  }
+  .evidence-list li > div {
+    grid-column: 1 / -1;
+  }
+}
+.calibration-table {
+  overflow-x: auto;
+  margin-bottom: 10px;
+}
+.calibration-table table {
+  white-space: nowrap;
+}
+.calibration-table td:last-child {
+  color: #d6c9ff;
+  font-weight: 580;
+}

@@ -1,0 +1,40 @@
+{
+  "midi_seconds": 207.1677369999997,
+  "attacks_by_track": [
+    0,
+    842,
+    613,
+    656,
+    797,
+    2368
+  ],
+  "roundtrip": {
+    "exact": {
+      "matched": 2908,
+      "estimated": 2908,
+      "reference": 2908,
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0
+    },
+    "figures": {
+      "literal": {
+        "matched": 926,
+        "estimated": 926,
+        "reference": 926,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0
+      },
+      "normalized": {
+        "matched": 926,
+        "estimated": 926,
+        "reference": 926,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0
+      }
+    }
+  },
+  "pdf_bytes": 266088
+}

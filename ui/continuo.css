@@ -1,0 +1,69 @@
+.continuo-box {
+  margin-top: 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+.continuo-heading {
+  width: 100%;
+  padding: 11px 13px;
+}
+.continuo-heading small {
+  text-transform: capitalize;
+}
+.continuo-body {
+  display: grid;
+  gap: 10px;
+  padding: 0 13px 13px;
+}
+.continuo-controls {
+  display: flex;
+  align-items: flex-end;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.continuo-controls p {
+  flex: 1 1 230px;
+  margin-left: 4px;
+}
+.continuo-controls .outlined {
+  font-size: 12px;
+  padding-inline: 10px;
+}
+.continuo-pitches {
+  flex: 1 1 155px;
+}
+.continuo-timeline {
+  display: flex;
+  align-items: stretch;
+  gap: 5px;
+  overflow-x: auto;
+  min-width: 0;
+  padding: 3px;
+}
+.continuo-timeline[aria-busy='true'] {
+  opacity: 0.6;
+}
+.continuo-timeline button {
+  flex-basis: 0;
+  min-width: 67px;
+  flex-direction: column;
+  gap: 5px;
+  background: var(--base);
+  border: 1px solid #3b3d47;
+  padding-block: 6px;
+}
+.continuo-timeline button[aria-pressed='true'] {
+  background: #342f47;
+  border-color: var(--accent);
+}
+.continuo-timeline span {
+  white-space: pre;
+  font: 12px/1.2 var(--mono);
+  margin: auto;
+}
+.continuo-timeline small {
+  font-size: 11px;
+}
+.continuo-timeline button small:last-child {
+  color: var(--accent);
+}

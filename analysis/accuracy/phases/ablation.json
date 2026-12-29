@@ -1,0 +1,25 @@
+{
+  "seeds": [
+    20000,
+    20031
+  ],
+  "scope": "Generated signals with simulated vocal leakage or no separation. No Demucs. Uniform written grid.",
+  "without": {
+    "per_staff_f1": [
+      0.6540120793787748,
+      0.42397137745974955,
+      0.47807394668959585,
+      0.7867298578199052
+    ],
+    "f1": 0.5612570586791064
+  },
+  "with": {
+    "per_staff_f1": [
+      0.6551724137931034,
+      0.43336355394378967,
+      0.5,
+      0.7911392405063291
+    ],
+    "f1": 0.571569352057157
+  }
+}
