@@ -96,3 +96,18 @@ def catalog():
         dict(id=k, name=name, description=description, tracks=tracks(k))
         for k, (name, description, _) in TEMPLATES.items()
     ]
+
+
+def orchestra_desks():
+    """Every available staff has its own stable ID, written transposition and range."""
+    result = []
+    for part in tracks("orchestra"):
+        result.append(part)
+        for n in range(2, 5):
+            result.append(
+                part.model_copy(
+                    deep=True, update={"id": f"{part.id}_{n}", "name": f"{part.name} · {n}"}
+                )
+            )
+    result.extend(INSTRUMENTS[k].model_copy(deep=True) for k in ("lead", "kit"))
+    return result

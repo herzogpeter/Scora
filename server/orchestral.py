@@ -17,6 +17,7 @@ from .performance import Hit
 
 # Sounding mid-registers, independent of the order of parts in a conductor score.
 _CENTERS = {
+    "lead": 65,
     "fl": 79,
     "ob": 72,
     "cl": 66,
@@ -95,7 +96,9 @@ def _cost(part, h, color, d):
     return 0.35
 
 
-def detect(frames, y, tuning, parts: list[Track], stereo=None, *, learned=False) -> list[Hit]:
+def detect(
+    frames, y, tuning, parts: list[Track], stereo=None, *, learned=False, phrases_always=False
+) -> list[Hit]:
     if not parts:
         return []
     harp = next((p for p in parts if p.program == 46), None)
@@ -142,13 +145,23 @@ def detect(frames, y, tuning, parts: list[Track], stereo=None, *, learned=False)
             ]
 
     def prior(part, hit, color):
+        if part.family == "voice":
+            # The optional lead favors a sustained central line with vocal formants.
+            return (
+                0.17 + abs(color.pan) * 0.75 + 1.55 * (1 - color.sustain) + abs(0.45 - color.brightness)
+            )
         cost = _cost(part, hit, color, detail[id(hit)])
         if not learned:
             return cost
         p = instruments.support(evidence[id(hit)], part)
         return 0.64 * cost - 0.60 * np.log((p + 0.04) / 0.12)
 
-    assigned = lines.assign(
+    from . import phrases, unisons
+
+    decoder = (phrases.assign if phrases_always else phrases.adaptive) if learned else lines.assign
+    assigned = decoder(
         candidates, parts, y, tuning, stereo, centers=_CENTERS, prior=prior, ordered=False
     )
+    if learned:
+        assigned = unisons.recover(assigned, parts, y, tuning, stereo)
     return sorted(assigned + plucked, key=lambda h: (h.start, h.pitch))

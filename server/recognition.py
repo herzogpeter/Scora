@@ -9,7 +9,7 @@ import numpy as np
 
 from . import audio, concert_clock
 from .ensemble import EnsembleNote, EnsembleScore, Measure
-from .profiles import tracks
+from .profiles import orchestra_desks, tracks
 from .pulse import warp
 
 LINES = ["chamber", "satb", "renaissance", "romantic"]
@@ -70,12 +70,14 @@ def instrumentation(profile, selection=None):
     roster = tracks(profile)
     if selection is None:
         return roster
+    roster = orchestra_desks()
     if (
         profile != "orchestra"
         or not isinstance(selection, list)
         or not 1 <= len(selection) <= len(roster)
         or any(not isinstance(k, str) for k in selection)
         or len(set(selection)) != len(selection)
+        or any(k.split("_")[0] not in selection for k in selection)
         or not set(selection) <= {t.id for t in roster}
     ):
         raise ValueError("Choose one or more different instruments from the orchestral roster.")
@@ -93,13 +95,26 @@ def recognize(y, profile, tuning, progress, stereo, split, folder, roster, instr
             for name, data in separated.items():
                 audio.save_wav(folder / (name + ".wav"), data)
         return band.detect(y, tuning, profile, stereo, separated, progress)
+    if profile == "orchestra":
+        from .percussion import drums
+
+        kit = drums(y) if any(t.family == "drums" for t in roster) else []
+        roster = [t for t in roster if t.family != "drums"]
+        if not roster:
+            return kit
     frames = audio.predict(y, tuning, progress, 8, 75)
     progress(76, "Tracking attacks and assigning staves")
     if profile == "orchestra":
         from . import orchestral
 
-        return orchestral.detect(
-            frames, y, tuning, roster, stereo, learned=instrument_model == "learned"
+        return kit + orchestral.detect(
+            frames,
+            y,
+            tuning,
+            roster,
+            stereo,
+            learned=instrument_model != "classic",
+            phrases_always=instrument_model == "phrases",
         )
     if profile in LINES:
         from . import lines
@@ -129,6 +144,11 @@ def separate_tracks(isolated, roster, tuning, length, progress, folder):
         def update(percent, message, name=track.name):
             progress(percent, f"{name} · {message}")
 
+        if track.family == "drums":
+            from .percussion import drums
+
+            hits.extend(drums(signal, isolated=True))
+            continue
         frames = audio.predict(signal, tuning, update, 8 + i * step, 8 + (i + 1) * step)
         hits.extend(
             replace(hit, track=track.id)
@@ -162,7 +182,7 @@ def decode(
 ):
     if profile not in PROFILES or not 1 <= subdivision <= 32 or (split and profile not in SPLIT):
         raise ValueError("Choose a supported transcription profile and grid.")
-    if instrument_model not in ("classic", "learned"):
+    if instrument_model not in ("classic", "learned", "phrases"):
         raise ValueError("Unknown instrument model.")
     roster = instrumentation(profile, parts)
     tuning = tuning or concert_clock.estimate_tuning(y)

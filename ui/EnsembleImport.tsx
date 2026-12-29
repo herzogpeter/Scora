@@ -6,22 +6,61 @@ import { LaterAnchor, readClock } from './RecordingClock'
 import './ensembleAudio.css'
 
 const acceptedAudio = 'audio/*,video/*,.aif,.aiff,.flac,.ogg,.m4a'
-type Decoders = { profiles: string[]; demucs: boolean; split: string[] }
+type Decoders = { profiles: string[]; demucs: boolean; split: string[]; extras?: Track[] }
 type Progress = { percent: number; message: string; error?: string; score?: EnsembleScore }
 type Props = {
   profiles: Profile[]
   busy: boolean
   launch: (fn: () => Promise<EnsembleScore>) => Promise<void>
 }
+function desks(track: Track) {
+  return [
+    track,
+    ...[2, 3, 4].map((n) => ({ ...track, id: track.id + '_' + n, name: track.name + ' · ' + n })),
+  ]
+}
 function OrchestraParts({
   tracks,
+  extras,
   parts,
   change,
 }: {
   tracks: Track[]
+  extras: Track[]
   parts: string[]
   change: (ids: string[]) => void
 }) {
+  function row(t: Track, extra = false) {
+    const ids = (extra ? [t] : desks(t)).map((part) => part.id)
+    const enabled = parts.includes(t.id)
+    const count = ids.filter((id) => parts.includes(id)).length
+    function setCount(n: number) {
+      change([...parts.filter((id) => !ids.includes(id)), ...ids.slice(0, n)])
+    }
+    return (
+      <div className="ens-desk" key={t.id}>
+        <label>
+          <input type="checkbox" checked={enabled} onChange={(e) => setCount(e.target.checked ? 1 : 0)} />
+          {t.name}
+        </label>
+        {!extra && (
+          <select
+            aria-label={t.name + ' desks'}
+            title={'Number of written parts for ' + t.name}
+            value={count || 1}
+            disabled={!enabled}
+            onChange={(e) => setCount(Number(e.target.value))}
+          >
+            {[1, 2, 3, 4].map((n) => (
+              <option key={n} value={n}>
+                {n}
+              </option>
+            ))}
+          </select>
+        )}
+      </div>
+    )
+  }
   const groups = [
     { name: 'Woodwinds', families: ['woodwind'] },
     { name: 'Brass', families: ['brass'] },
@@ -40,12 +79,13 @@ function OrchestraParts({
         </button>
         <span aria-live="polite">
           {parts.length
-            ? parts.length + ' of ' + tracks.length + ' selected'
+            ? parts.length + (parts.length === 1 ? ' staff' : ' staves') + ' selected'
             : 'Select at least one instrument'}
         </span>
       </div>
       <p>
-        Choose a section to start with just those parts. Add or remove instruments to match the recording.
+        Choose a section or select instruments individually. Set the number of desks for each instrument. Each
+        desk gets an independent staff.
       </p>
       <div className="ens-sections">
         {groups.map(({ name, families }) => {
@@ -59,22 +99,17 @@ function OrchestraParts({
               >
                 {name}
               </button>
-              {section.map((t) => (
-                <label key={t.id}>
-                  <input
-                    type="checkbox"
-                    checked={parts.includes(t.id)}
-                    onChange={(e) =>
-                      change(e.target.checked ? [...parts, t.id] : parts.filter((id) => id !== t.id))
-                    }
-                  />
-                  {t.name}
-                </label>
-              ))}
+              {section.map((t) => row(t))}
             </div>
           )
         })}
       </div>
+      {extras.length > 0 && (
+        <div className="ens-extras">
+          <strong>Optional parts</strong>
+          {extras.map((t) => row(t, true))}
+        </div>
+      )}
     </fieldset>
   )
 }
@@ -100,7 +135,13 @@ export function EnsembleImport({ profiles, busy, launch }: Props) {
   const profile = available.find((p) => p.id === chosen) ?? available[0]
   const orchestra = profile?.id === 'orchestra'
   // Preserve orchestral score order independently of the order of clicks.
-  const picked = orchestra ? profile.tracks.map((t) => t.id).filter((id) => !parts || parts.includes(id)) : []
+  const extras = decoders?.extras ?? []
+  const selected = orchestra
+    ? parts
+      ? [...profile.tracks.flatMap(desks), ...extras].filter((t) => parts.includes(t.id))
+      : profile.tracks
+    : []
+  const picked = selected.map((t) => t.id)
   const useIsolated = orchestra && isolated
   const unfilled = useIsolated ? picked.filter((id) => !stems[id]?.size).length : 0
   const missing = orchestra && (!picked.length || unfilled > 0)
@@ -189,19 +230,20 @@ export function EnsembleImport({ profiles, busy, launch }: Props) {
             </p>
             {orchestra && (
               <>
-                <OrchestraParts tracks={profile.tracks} parts={picked} change={changeParts} />
+                <OrchestraParts tracks={profile.tracks} extras={extras} parts={picked} change={changeParts} />
                 {!isolated && (
                   <div className="lib-form">
                     <label>
                       Instrument model
                       <select aria-label="Instrument model" name="instrument_model" defaultValue="learned">
                         <option value="learned">Learned</option>
+                        <option value="phrases">Follow all phrases</option>
                         <option value="classic">Classic</option>
                       </select>
                     </label>
                     <p style={{ flex: 2 }}>
-                      Learned ranks likely instruments for each note. Classic uses the original range and
-                      timbre rules.
+                      Learned tracks connected phrases. Follow all phrases also considers isolated entries.
+                      Classic uses the original range and timbre rules.
                     </p>
                   </div>
                 )}
@@ -221,24 +263,22 @@ export function EnsembleImport({ profiles, busy, launch }: Props) {
                         the mix and matches its length within 80 ms. The combined upload limit is 1 GiB.
                       </p>
                       <div className="ens-stem-files">
-                        {profile.tracks
-                          .filter((t) => picked.includes(t.id))
-                          .map((t) => (
-                            <label key={t.id} className="outlined lib-file">
-                              <b>{t.name}</b>
-                              <span title={stems[t.id]?.name}>{stems[t.id]?.name ?? 'Choose file'}</span>
-                              <input
-                                type="file"
-                                aria-label={t.name + ' recording'}
-                                accept={acceptedAudio}
-                                onChange={(e) => {
-                                  const upload = e.target.files?.[0]
-                                  if (upload) attach((old) => ({ ...old, [t.id]: upload }))
-                                  e.target.value = ''
-                                }}
-                              />
-                            </label>
-                          ))}
+                        {selected.map((t) => (
+                          <label key={t.id} className="outlined lib-file">
+                            <b>{t.name}</b>
+                            <span title={stems[t.id]?.name}>{stems[t.id]?.name ?? 'Choose file'}</span>
+                            <input
+                              type="file"
+                              aria-label={t.name + ' recording'}
+                              accept={acceptedAudio}
+                              onChange={(e) => {
+                                const upload = e.target.files?.[0]
+                                if (upload) attach((old) => ({ ...old, [t.id]: upload }))
+                                e.target.value = ''
+                              }}
+                            />
+                          </label>
+                        ))}
                       </div>
                       {picked.length > 0 && (
                         <p role="status">

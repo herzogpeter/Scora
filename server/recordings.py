@@ -23,7 +23,10 @@ LIMIT = 1024**3
 
 @router.get("/decoders")
 def available():
+    from .profiles import INSTRUMENTS
+
     return {
+        "extras": [INSTRUMENTS["lead"], INSTRUMENTS["kit"]],
         "profiles": recognition.PROFILES,
         "split": recognition.SPLIT,
         "demucs": audio.MODEL.is_file(),
@@ -131,7 +134,7 @@ def analyze(pid, tmp, opts):
 def upload(
     file: UploadFile,
     profile: str = Form(...),
-    instrument_model: str = Form("learned", pattern="^(learned|classic)$"),
+    instrument_model: str = Form("learned", pattern="^(learned|classic|phrases)$"),
     title: str = Form("Recording", max_length=140),
     bpm: float = Form(0, ge=0, le=240),
     meter: str = Form("4/4"),
@@ -143,7 +146,7 @@ def upload(
     first: float = Form(0, ge=0, le=1800),
     align: bool = Form(False),
     split: bool = Form(False),
-    parts: str = Form("", max_length=512),
+    parts: str = Form("", max_length=1024),
     isolated: list[UploadFile] | None = File(None),
 ):
     try:
