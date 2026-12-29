@@ -93,6 +93,25 @@ def section_trials(bank):
     return results
 
 
+def transpose(probe, shift):
+    cases = {
+        name: [e if e.staff == "kit" else e._replace(pitch=e.pitch + shift) for e in seq]
+        for name, seq in probe.cases.items()
+    }
+    return probe._replace(cases=cases)
+
+
+def transposition_trials():
+    """Stress shifts retain the labels, even if a voice moves outside its customary range."""
+    results = {}
+    for name, probe in genre_cases.PROBES.items():
+        arm = results[name] = {}
+        for shift in (-3, 2, 5):
+            take = genre_cases.measure(name, transpose(probe, shift), recognition.decode)
+            arm[str(shift)] = {k: take[k] for k in ("input_sha256", "exact", "onset_without_part")}
+    return results
+
+
 def evaluate(phase):
     if phase not in range(1, 9):
         raise ValueError("Choose a phase between 1 and 8.")
@@ -130,6 +149,8 @@ def evaluate(phase):
         report["bank"] = native_bank()
     if phase >= 5:
         report["section_trials"] = section_trials("bank" in report)
+    if phase >= 6:
+        report["transposed"] = transposition_trials()
     return report
 
 

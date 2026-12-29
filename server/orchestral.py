@@ -104,7 +104,14 @@ def detect(
     harp = next((p for p in parts if p.program == 46), None)
     drums = [p for p in parts if p.program == 47]
     candidates, plucked, detail = [], [], {}
-    for h in keyboard.candidates(frames, y, tuning):
+    from .orchestration import coincident_partials, vibrato
+
+    attacks = keyboard.candidates(frames, y, tuning)
+    if learned:
+        from .classical import articulations
+
+        attacks = coincident_partials(articulations(attacks, y, tuning), y, tuning)
+    for h in attacks:
         available = [p for p in parts if p.low <= h.pitch <= p.high]
         if not available:
             continue
@@ -131,6 +138,7 @@ def detect(
         detail[id(h)] = d
 
     evidence = instruments.activity(candidates, y, tuning) if learned else {}
+    motion = {id(h): vibrato(y, h, tuning) for h in candidates} if learned else {}
     if learned:
         for h in candidates:
             # A repeated instrument supports more than one desk. Preserve competing readings.
@@ -154,7 +162,8 @@ def detect(
         if not learned:
             return cost
         p = instruments.support(evidence[id(hit)], part)
-        return 0.64 * cost - 0.60 * np.log((p + 0.04) / 0.12)
+        bowed = motion[id(hit)] if part.family in ("strings", "bass") else 0.0
+        return 0.64 * cost - 0.60 * np.log((p + 0.04) / 0.12) - 0.85 * bowed
 
     from . import phrases, unisons
 

@@ -54,6 +54,7 @@ def test_measurement_covers_every_probe_in_every_phase(monkeypatch, tmp_path):
     bank = SimpleNamespace(run=lambda: {"exact": {"f1": 0.2}})
     monkeypatch.setitem(sys.modules, "analysis.accuracy.bank_probe", bank)
     monkeypatch.setattr(bench, "section_trials", lambda bank: {"bank_checked": bank})
+    monkeypatch.setattr(bench, "transposition_trials", lambda: {})
     for phase in (1, 8):
         monkeypatch.setenv("SCORA_NATIVE_BANK", str(int(phase == 8)))
         bench.record(phase)
@@ -80,3 +81,12 @@ def test_new_model_bytes_enter_source_fingerprint(monkeypatch, tmp_path):
         assert code["files"].keys() == {"server/weights/orchestral.onnx"}
         hashes.append(code["source_sha256"])
     assert hashes[0] != hashes[1]
+
+
+def test_transpose_keeps_drum_mapping_and_timing():
+    probe = bench.genre_cases.PROBES["rock"]
+    shifted = bench.transpose(probe, 2)
+    for key, events in probe.cases.items():
+        for a, b in zip(events, shifted.cases[key], strict=True):
+            assert b.pitch - a.pitch == (0 if a.staff == "kit" else 2)
+            assert b._replace(pitch=a.pitch) == a

@@ -1,8 +1,8 @@
 """Track instrument lines through sustained polyphony without duplicating evidence.
 
-A minimum-cost assignment is solved for each attack cluster. Each candidate
-may instead remain unassigned and each occupied line stays reserved. Pan is
-learned from earlier notes in this recording, never assumed from seating.
+The single-cluster assigner is available to callers with their own priors.
+Classical profiles use phrase lookahead and acoustic articulation checks.
+Pan is learned from earlier notes in this recording, never assumed from seating.
 """
 
 from dataclasses import dataclass, replace
@@ -158,45 +158,17 @@ def assign(hits, tracks, y, tuning, stereo=None, *, centers=None, prior=None, or
 
 
 def _romantic(hits, y, tuning, stereo):
-    """Reserve a sustained melody only when its envelope supports a bowed line."""
-    violin = []
-    accompaniment = []
-    for group in clusters(hits):
-        options = []
-        for index, h in enumerate(group):
-            if not 55 <= h.pitch <= 103 or h.end - h.start < 0.115:
-                continue
-            color = features(h, y, tuning, stereo)
-            connected = bool(
-                violin
-                and -0.08 <= h.start - violin[-1].end < 0.45
-                and abs(h.pitch - violin[-1].pitch) <= 7
-            )
-            if violin and violin[-1].end > h.start + 0.08:
-                continue
-            quality = color.sustain + 0.18 * connected + 0.09 * color.brightness - 0.11 * index
-            if quality >= 0.68:
-                options.append((quality, index))
-        selected = max(options)[1] if options else None
-        for index, h in enumerate(group):
-            if index == selected:
-                if violin:
-                    violin[-1].end = min(violin[-1].end, h.start)
-                violin.append(replace(h, track="vn1", confidence=h.confidence * 0.81))
-            else:
-                accompaniment.append(h)
-    piano = keyboard.hands(sorted(accompaniment, key=lambda n: n.start))
-    return sorted(violin + piano, key=lambda h: (h.start, h.pitch))
+    from .classical import melody
+
+    return melody(hits, y, tuning, stereo)
 
 
 def detect(frames, y, tuning, profile, stereo=None) -> list[Hit]:
     if profile not in {"chamber", "satb", "renaissance", "romantic"}:
         raise ValueError("Choose a string quartet, vocal ensemble or Romantic profile.")
-    hits = keyboard.candidates(frames, y, tuning)
-    if profile in {"satb", "renaissance"}:
-        from .legato import smooth
+    from .classical import articulations, quartet
 
-        hits = smooth(hits, y, tuning)
+    hits = articulations(keyboard.candidates(frames, y, tuning), y, tuning)
     if profile == "romantic":
         return _romantic(hits, y, tuning, stereo)
     centers = (
@@ -204,4 +176,4 @@ def detect(frames, y, tuning, profile, stereo=None) -> list[Hit]:
         if profile == "chamber"
         else {"s": 72, "a": 64, "t": 56, "b": 46}
     )
-    return assign(hits, profiles.tracks(profile), y, tuning, stereo, centers=centers)
+    return quartet(hits, profiles.tracks(profile), y, tuning, stereo, centers)

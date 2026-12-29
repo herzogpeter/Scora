@@ -208,6 +208,12 @@ def decode(
             y, stereo, tuning, progress, roster, hits, section_mode, folder, instrument_model
         )
     progress(90, "Writing measures and ties")
+    raw = hits
+    shape = isolated is None and profile in ("orchestra", "piano")
+    if shape:
+        from .notation_time import refine
+
+        hits = refine(raw, bars, roster, profile, y, tuning, subdivision)
     write_events(bars, hits, subdivision)
     if profile in BAND:
         from .ensemble_harmony import infer
@@ -229,7 +235,7 @@ def decode(
     )
     if folder:
         # Only the raw detection sidecar is reusable. Never publish it via /media.
-        payload = {"hits": [asdict(h) for h in hits], "original": score.model_dump()}
+        payload = {"shape": shape, "hits": [asdict(h) for h in raw], "original": score.model_dump()}
         (folder / "detections.json").write_text(
             json.dumps(payload, default=lambda v: v.item(), allow_nan=False), encoding="utf-8"
         )

@@ -82,3 +82,50 @@ def test_silence_and_unknown_profiles():
         assert band.detect(np.zeros(audio.SR), 440, profile) == []
     with pytest.raises(ValueError):
         band.detect(np.zeros(audio.SR), 440, "chamber")
+
+
+@pytest.mark.parametrize(
+    "profile,pitch,rate,expected",
+    [
+        ("folk", 48, 4.0, "gtr"),
+        ("pop", 61, 3.6, "gtr"),
+        ("rock", 58, 4.0, "eg"),
+        ("jazz", 63, 1.85, "keys"),
+    ],
+)
+def test_short_and_long_fading_picks(profile, pitch, rate, expected, monkeypatch):
+    monkeypatch.setattr(percussion, "drums", lambda *args, **kwargs: [])
+    for duration in (0.21, 0.62):
+        evidence = [Hit(0, duration, pitch, "", 0.89)]
+        monkeypatch.setattr(band, "_pitched", lambda *_: evidence)
+        signal = tone(pitch, rate) + 0.51 * tone(pitch + 12, rate) + 0.29 * tone(pitch + 19, rate)
+        result = band.detect(signal, 440, profile)
+        assert [n.track for n in result] == [expected]
+
+
+def test_folk_can_follow_timbre_against_register(monkeypatch):
+    # Let the voice cross above a brighter, bowed line.
+    notes = [hit(59), hit(77)]
+    monkeypatch.setattr(band, "_pitched", lambda *_: notes)
+    y = tone(77) + tone(59) + 0.75 * tone(71) + 0.55 * tone(78) + 0.39 * tone(83)
+    result = band.detect(y, 440, "folk")
+    assert {(n.pitch, n.track) for n in result} == {(59, "vn1"), (77, "lead")}
+
+
+def test_slow_pad_and_immediate_attack(monkeypatch):
+    monkeypatch.setattr(band, "_pitched", lambda *_: [hit(71)])
+    monkeypatch.setattr(percussion, "drums", lambda *args, **kwargs: [])
+    fast = tone(71)
+    slow = fast * np.minimum(1, np.arange(len(fast)) / (0.13 * audio.SR))
+    assert band.detect(slow, 440, "electronic")[0].track == "pad"
+    assert band.detect(fast, 440, "electronic")[0].track == "synth"
+
+
+def test_resonance_requires_kit_and_weak_pitch():
+    ringing = tone(57, 22)
+    weak = Hit(0, 0.13, 57, "", 0.4)
+    assert band._drum_resonance(weak, np.array([0.013]), ringing, 440)
+    assert not band._drum_resonance(weak, np.array([0.28]), ringing, 440)
+    assert not band._drum_resonance(weak, np.array([0]), tone(57), 440)
+    weak.confidence = 0.9
+    assert not band._drum_resonance(weak, np.array([0]), ringing, 440)

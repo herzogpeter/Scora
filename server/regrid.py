@@ -78,6 +78,10 @@ def _rewrite(request, folder):
         y, template, bpm_auto=not request.bpm, first=request.first, align=request.align, later=later
     )
     hits = [Hit(**item) for item in data["hits"]]
+    if data.get("shape"):
+        from .notation_time import refine
+
+        hits = refine(hits, bars, score.tracks, score.profile, y, score.tuning, request.subdivision)
     recognition.write_events(bars, hits, request.subdivision)
     if not any(b.notes for b in bars):
         raise ValueError("No notes remain on this grid. Check the first beat and tempo.")
