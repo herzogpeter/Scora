@@ -1,4 +1,4 @@
-SCORA   /   Baroque and ensemble studio   /   0.2.0
+SCORA   /   Baroque and ensemble studio   /   0.3.0
 
 Extract the entire ZIP into a writable folder. The preview runs locally and
 opens in your normal web browser. No GitHub account, Node.js or AI login
@@ -33,9 +33,18 @@ TRY ENSEMBLES
 
 Choose Ensembles in the header. Start with a blank score, make a separate
 copy of the current aria, or choose a recording profile and local file.
-For an orchestra, select only the instruments in the mix. If individual
-tracks are available, load them alongside the mix with a common start and
-duration. Listen for missing doublings and check the highlighted notes.
+For an orchestra, one mono or stereo recording is enough. Choose the
+playing instruments and desks. Keep Learned and Mix with listening tracks
+for a first pass. Choose a section in the recording menu to hear an
+estimate. Check quiet lines, unisons and low-confidence assignments.
+If available, you can also supply aligned recordings for each staff.
+
+Set the clock in Rhythm before editing. In Review, check notes against
+the audio or align a local MusicXML, MXL or MIDI guide. Save the aligned
+score as a separate copy, then open it from the Library. The original stays
+intact. In Assist, you can opt in to sharing up to eight bars of audio and
+notation with a compatible model to preview and choose corrections.
+Accuracy on real performances remains unverified.
 
 Use Rhythm to edit meter, harmony and timing. Open Parts to change a staff
 or map your own instrumental samples. Play the score or audition a staff.

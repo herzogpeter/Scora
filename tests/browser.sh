@@ -46,3 +46,4 @@ node tests/instruments.mjs
 node tests/desks.mjs
 node tests/sections_audio.mjs
 node tests/phrase_assist.mjs
+node tests/score_guide.mjs

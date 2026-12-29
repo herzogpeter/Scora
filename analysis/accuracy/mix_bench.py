@@ -155,6 +155,10 @@ def evaluate(phase):
         from .review_probe import run as review_trial
 
         report["review_trial"] = review_trial()
+    if phase >= 8:
+        from .guide_probe import run as guide_trial
+
+        report["guide_trial"] = guide_trial()
     return report
 
 

@@ -1,0 +1,44 @@
+.ens-guide[open] {
+  border: var(--line);
+  padding: 10px;
+  border-radius: 8px;
+  line-height: 1.45;
+}
+.ens-guide form,
+.ens-guide fieldset {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+.ens-guide fieldset,
+.ens-guide section {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  margin-top: 12px;
+  gap: 9px;
+}
+.ens-guide [role='status'] {
+  color: #7adbd2;
+}
+.ens .ens-guide-diff {
+  display: grid;
+  justify-items: start;
+  justify-content: stretch;
+  text-align: left;
+  height: auto;
+  padding: 9px;
+  border: var(--line);
+  font-size: 12px;
+  line-height: 1.5;
+  gap: 4px;
+  white-space: normal;
+}
+.ens-guide-diff strong {
+  color: var(--accent);
+  text-transform: capitalize;
+}
+.ens .ens-guide-diff[aria-pressed='true'] {
+  border-color: var(--accent);
+  background: #312b45;
+}

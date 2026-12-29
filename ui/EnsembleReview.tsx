@@ -1,4 +1,5 @@
 import { AcousticReview } from './AcousticReview'
+import { ScoreGuide } from './ScoreGuide'
 import { useEffect, useState } from 'react'
 import { Check, FileUp, X } from 'lucide-react'
 import { json, send } from './model'
@@ -134,7 +135,7 @@ export function EnsembleReview({ ctx }: { ctx: EnsembleContext }) {
           const n = report?.[key]
           return (
             <div key={key}>
-              <small>{label}</small>
+              <small>{key === 'accuracy' && score.assisted ? 'Reference match' : label}</small>
               <strong>
                 {n == null ? '—' : +n.toFixed(1)}
                 {n != null && <small> / 100</small>}
@@ -146,7 +147,14 @@ export function EnsembleReview({ ctx }: { ctx: EnsembleContext }) {
           )
         })}
       </div>
+      {score.assisted && (
+        <p>
+          This copy uses supplied notation. Agreement with its source score cannot verify transcription
+          accuracy.
+        </p>
+      )}
       <AcousticReview ctx={ctx} />
+      {score.audio && <ScoreGuide ctx={ctx} />}
       <details>
         <summary>How scores work</summary>
         <p>
@@ -196,7 +204,9 @@ export function EnsembleReview({ ctx }: { ctx: EnsembleContext }) {
           Precision {percent(comparison.precision)} · Recall {percent(comparison.recall)}
         </p>
       )}
-      {!reference && <small>Use a checked score with the same staff order to verify accuracy.</small>}
+      {!reference && !score.assisted && (
+        <small>Use a checked score with the same staff order to verify accuracy.</small>
+      )}
       {error ? (
         <p role="alert">
           {error}{' '}

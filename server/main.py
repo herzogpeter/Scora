@@ -29,6 +29,7 @@ from . import (
 )
 from .audio import DATA, MODEL, ROOT, save_wav, spectrogram, transcribe
 from .exports import FORMATS
+from .guide import router as guide_router
 from .music import Project, fifths
 from .recordings import router as recordings_router
 from .regrid import router as regrid_router
@@ -72,6 +73,7 @@ app.include_router(editions.router)
 app.include_router(studio_router)
 app.include_router(recordings_router)
 app.include_router(regrid_router)
+app.include_router(guide_router)
 app.add_middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost", "testserver"])
 
 

@@ -56,6 +56,7 @@ def test_measurement_covers_every_probe_in_every_phase(monkeypatch, tmp_path):
     monkeypatch.setattr(bench, "section_trials", lambda bank: {"bank_checked": bank})
     monkeypatch.setattr(bench, "transposition_trials", lambda: {})
     monkeypatch.setitem(sys.modules, "analysis.accuracy.review_probe", SimpleNamespace(run=lambda: {}))
+    monkeypatch.setitem(sys.modules, "analysis.accuracy.guide_probe", SimpleNamespace(run=lambda: {}))
     for phase in (1, 8):
         monkeypatch.setenv("SCORA_NATIVE_BANK", str(int(phase == 8)))
         bench.record(phase)

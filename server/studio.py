@@ -47,13 +47,15 @@ def persist(folder, p):
     tmp.replace(folder / "score.json")
 
 
-def create(p, source=None):
+def create(p, source=None, *, copy_detections=True):
     p = p.model_copy(update=dict(id=uid(), revision=1, audio=False, captured=False))
     folder = root() / p.id
     folder.mkdir(parents=True)
     try:
         if source and (source / "audio.wav").is_file():
             for name in (*MEDIA, "detections.json"):
+                if not copy_detections and (name == "detections.json" or name.startswith("part-")):
+                    continue
                 if (source / name).is_file():
                     shutil.copyfile(source / name, folder / name)
             p.audio = True
@@ -111,6 +113,7 @@ def update(pid: str, p: EnsembleScore):
             or old.revision != p.revision
             or old.audio != p.audio
             or old.captured != p.captured
+            or old.assisted != p.assisted
         ):
             raise HTTPException(409, "This score changed elsewhere. Export your JSON before reopening.")
         p.revision += 1
@@ -176,7 +179,9 @@ def assess(score: EnsembleScore, reference: EnsembleScore | None = None):
         comparison=comparison,
         accuracy=round(100 * f1, 2) if f1 is not None else None,
         agreement=agreement,
-        scope="Exact written events use staff order, bar, onset, sounding pitch and duration. Only an independently checked reference measures accuracy. Audio agreement estimates spectral support and cannot identify a player.",
+        scope="Supplied notation was used. This comparison cannot independently establish transcription accuracy."
+        if score.assisted or (reference and reference.assisted)
+        else "Exact written events use staff order, bar, onset, sounding pitch and duration. Only an independently checked reference measures accuracy. Audio agreement estimates spectral support and cannot identify a player.",
     )
 
 

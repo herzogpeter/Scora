@@ -136,6 +136,7 @@ class EnsembleScore(Record):
     bars: list[Measure] = Field(min_length=1, max_length=4000)
     audio: bool = False
     captured: bool = False
+    assisted: bool = False
     revision: int = Field(0, ge=0)
 
     @model_validator(mode="after")

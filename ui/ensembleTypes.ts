@@ -55,6 +55,7 @@ export type EnsembleScore = {
   bars: Measure[]
   audio: boolean
   captured?: boolean
+  assisted?: boolean
   revision: number
 }
 export const lengthOf = (m: string) => {
