@@ -1,0 +1,130 @@
+"""Ensemble projects have separate storage, optimistic locking and a safe import boundary."""
+
+import re
+import shutil
+import threading
+from pathlib import Path
+
+from fastapi import APIRouter, HTTPException
+from fastapi.responses import FileResponse, Response
+from pydantic import ValidationError
+
+from . import audio
+from .ensemble import EnsembleScore, from_aria, uid
+from .music import Project
+
+router = APIRouter(prefix="/api/ensemble")
+lock = threading.Lock()
+
+
+def root():
+    return audio.DATA / "ensembles"
+
+
+def directory(pid):
+    if not re.fullmatch("[a-f0-9]{32}", pid) or not (root() / pid / "score.json").is_file():
+        raise HTTPException(404, "Ensemble score unavailable.")
+    return root() / pid
+
+
+def read(folder: Path):
+    return EnsembleScore.model_validate_json((folder / "score.json").read_bytes())
+
+
+def persist(folder, p):
+    tmp = folder / "score.tmp"
+    tmp.write_text(p.model_dump_json(), encoding="utf-8")
+    tmp.replace(folder / "score.json")
+
+
+def create(p, source=None):
+    p = p.model_copy(update=dict(id=uid(), revision=1, audio=False))
+    folder = root() / p.id
+    folder.mkdir(parents=True)
+    try:
+        if source and (source / "audio.wav").is_file():
+            for name in ("audio.wav", "spectrum.png", "peaks.json", "features.npz"):
+                if (source / name).is_file():
+                    shutil.copyfile(source / name, folder / name)
+            p.audio = True
+        persist(folder, p)
+    except Exception:
+        shutil.rmtree(folder, ignore_errors=True)
+        raise
+    return p
+
+
+@router.get("/scores")
+def scores():
+    result = []
+    for path in sorted(root().glob("*/score.json"), key=lambda x: x.stat().st_mtime, reverse=True):
+        try:
+            p = read(path.parent)
+        except (ValidationError, OSError):
+            continue
+        result.append(
+            dict(id=p.id, title=p.title, profile=p.profile, bars=len(p.bars), tracks=len(p.tracks))
+        )
+    return result
+
+
+@router.get("/scores/{pid}")
+def load(pid: str):
+    return read(directory(pid))
+
+
+@router.post("/scores")
+def import_score(p: EnsembleScore):
+    return create(p)
+
+
+@router.post("/copy/{pid}")
+def copy_aria(pid: str):
+    if not re.fullmatch("study|[a-f0-9]{32}", pid):
+        raise HTTPException(404)
+    folder = audio.DATA / pid
+    if not (folder / "project.json").is_file():
+        raise HTTPException(404)
+    return create(
+        from_aria(Project.model_validate_json((folder / "project.json").read_bytes())), folder
+    )
+
+
+@router.put("/scores/{pid}")
+def update(pid: str, p: EnsembleScore):
+    with lock:
+        folder = directory(pid)
+        old = read(folder)
+        if pid != p.id or old.revision != p.revision or old.audio != p.audio:
+            raise HTTPException(409, "This score changed elsewhere. Export your JSON before reopening.")
+        p.revision += 1
+        persist(folder, p)
+        return p
+
+
+@router.get("/media/{pid}/{name}")
+def media(pid: str, name: str):
+    if name not in {"audio.wav", "spectrum.png", "peaks.json"}:
+        raise HTTPException(404)
+    file = directory(pid) / name
+    if not file.is_file():
+        raise HTTPException(404)
+    return FileResponse(file)
+
+
+@router.post("/export/{fmt}")
+def export(fmt: str, p: EnsembleScore):
+    from .ensemble_export import lily_bytes, midi_bytes, xml_bytes
+
+    types = {
+        "mid": (midi_bytes, "audio/midi"),
+        "musicxml": (xml_bytes, "application/vnd.recordare.musicxml+xml"),
+        "ly": (lily_bytes, "text/plain"),
+    }
+    if fmt not in types:
+        raise HTTPException(404)
+    fn, mime = types[fmt]
+    try:
+        return Response(fn(p), media_type=mime)
+    except (ValueError, OverflowError) as e:
+        raise HTTPException(422, str(e)) from None

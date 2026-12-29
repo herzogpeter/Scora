@@ -46,6 +46,7 @@ import '@fontsource-variable/source-serif-4/wght-italic.css'
 import '@fontsource/ibm-plex-mono/latin-400.css'
 import '@fontsource/bravura'
 import './style.css'
+import { StudioLibrary } from './StudioLibrary'
 import { Chart, Waveform } from './Chart'
 import { Print } from './Print'
 import { LocalPass } from './LocalPass'
@@ -97,7 +98,8 @@ function App() {
   )
 }
 
-type Dialog = 'print' | 'report' | 'reanalyze' | 'edit' | 'settings' | 'rules' | 'import' | 'sync' | ''
+type Dialog =
+  'ensemble' | 'print' | 'report' | 'reanalyze' | 'edit' | 'settings' | 'rules' | 'import' | 'sync' | ''
 type Menu = 'project' | 'export' | 'source' | 'layers' | ''
 function Studio({
   initial,
@@ -197,6 +199,7 @@ function Studio({
   }
   useEffect(() => {
     function keys(e: KeyboardEvent) {
+      if (modal === 'ensemble') return
       if (e.key === 'Escape') {
         if (modal) {
           ;(document.querySelector('.modal-title .icon') as HTMLButtonElement)?.click()
@@ -286,6 +289,7 @@ function Studio({
       </button>
     )
   }
+  if (modal === 'ensemble') return <StudioLibrary aria={p} exit={close} />
   return (
     <div className="studio">
       <audio ref={tr.audio} src={tr.src} preload="auto" />
@@ -349,6 +353,14 @@ function Studio({
           <span>{saved ? 'Saved locally' : 'Saving…'}</span>
         </span>
         <div className="header-actions">
+          <button
+            className="outlined"
+            disabled={!saved}
+            onClick={() => open('ensemble')}
+            title="Ensemble studio"
+          >
+            <Music4 /> Ensembles
+          </button>
           <button className="outlined" onClick={() => open('import')}>
             <Upload />
             Import audio

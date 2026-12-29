@@ -1,0 +1,59 @@
+// Positions and durations are quarter-note units. Pitch is always sounding MIDI.
+export type Family =
+  'voice' | 'strings' | 'woodwind' | 'brass' | 'piano' | 'guitar' | 'bass' | 'drums' | 'synth' | 'other'
+export type Track = {
+  id: string
+  name: string
+  family: Family
+  program: number
+  clef: 'treble' | 'bass' | 'alto' | 'tenor' | 'percussion' | 'tab'
+  low: number
+  high: number
+  transpose: number
+  strings: number[]
+}
+export type EnsembleNote = {
+  id: string
+  track: string
+  voice: number
+  pitch: number
+  start: number
+  duration: number
+  cents: number
+  velocity: number
+  lyric: string
+  tie: boolean
+  confidence: number | null
+  locked: boolean
+  string: number | null
+  fret: number | null
+  technique: string
+  tuplet: number
+  offset: number
+}
+export type Measure = {
+  meter: string
+  key: string
+  bpm: number
+  start: number
+  end: number
+  notes: EnsembleNote[]
+  chords: { start: number; symbol: string }[]
+  section: string
+  swing: number
+}
+export type EnsembleScore = {
+  version: 2
+  id: string
+  title: string
+  profile: string
+  tuning: number
+  tracks: Track[]
+  bars: Measure[]
+  audio: boolean
+  revision: number
+}
+export const lengthOf = (m: string) => {
+  const [num, den] = m.split('/').map(Number)
+  return (num * 4) / den
+}

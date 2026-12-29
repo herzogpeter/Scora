@@ -159,3 +159,7 @@ Add a rule to [server/rules.py](server/rules.py) with `@check(category, author, 
 | Model review | `test_ultra.py` | `ultra.mjs`, `review_range.mjs` |
 | Evaluation and reports | `test_historical.py`, `test_editorial.py` | `region.mjs`, `editorial.mjs`, `report.mjs` |
 | Engraving and print | `test_engraving.py`, `test_preview.py` | `lyrics.mjs`, `print.mjs` |
+
+## Ensemble studio
+
+1. **Flexible scores** · Select **Ensembles** in the header. Create a score, open ensemble JSON or choose **Copy current aria**. The version 2 editor handles up to 64 ordered tracks with independent voices, simultaneous notes, transposing instruments, cents, percussion and string positions. Times in notes are quarter units. Measure boundaries are recording seconds. Gaps are rests. Save before leaving and use JSON to transfer a score. MIDI, MusicXML and LilyPond represent different subsets of the data. The copy includes the four written lines and original recording. Use the Baroque studio to retain the full continuo, historical apparatus, beat mapping, slurs and ornament detail. Original projects and rehearsal copies use separate stores.
