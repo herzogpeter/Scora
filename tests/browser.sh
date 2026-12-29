@@ -38,3 +38,5 @@ node tests/rhythm.mjs
 node tests/lyrics.mjs
 node tests/print.mjs
 node tests/ensembles.mjs
+node tests/sound.mjs
+node tests/samples.mjs

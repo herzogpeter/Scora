@@ -60,3 +60,13 @@ export const lengthOf = (m: string) => {
 }
 
 export type Profile = { id: string; name: string; description: string; tracks: Track[] }
+
+export type PlayedNote = {
+  track: string
+  pitch: number
+  cents: number
+  velocity: number
+  technique: string
+  start: number
+  end: number
+}

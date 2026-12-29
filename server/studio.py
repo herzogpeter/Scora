@@ -175,3 +175,10 @@ def arrange_score(changes: Arrangement):
         raise HTTPException(422, e.errors()[0]["msg"]) from None
     except ValueError as e:
         raise HTTPException(422, str(e)) from None
+
+
+@router.post("/plan")
+def performance_plan(score: EnsembleScore):
+    from .audition import plan
+
+    return plan(score)

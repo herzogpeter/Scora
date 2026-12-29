@@ -35,7 +35,34 @@ try {
   assert.equal(measured.agreement, null)
   await button('Save').click()
   await page.getByText('Saved locally', { exact: true }).waitFor()
+  await page.evaluate(() => {
+    window.playerContexts = []
+    window.AudioContext = class extends AudioContext {
+      constructor(...args) {
+        super(...args)
+        window.playerContexts.push(this)
+      }
+    }
+  })
+  await button('Loop score bar').click()
+  await button('Play score').click()
+  // Check the playhead wraps on bar one before resuming continuous playback.
+  for (const firstHalf of [false, true]) {
+    await page.waitForFunction((first) => {
+      const line = document.querySelector('line[data-width]')
+      if (line?.style.visibility !== 'visible') return false
+      const x = line.transform.baseVal.getItem(0).matrix.e
+      const middle = 203 + (Number(line.dataset.width) - 247) / 2
+      return first ? x < middle : x >= middle
+    }, firstHalf)
+  }
+  assert.equal(await page.getByLabel('Bar number').inputValue(), '1')
+  await button('Loop score bar').click()
+  await page.waitForFunction(() => document.querySelector('input[aria-label="Bar number"]').value === '2')
   await button('Library').click()
+  await page.waitForFunction(
+    () => window.playerContexts.length && window.playerContexts.every((c) => c.state === 'closed')
+  )
   await page.locator('.lib-row').first().click()
   await page.locator('.ens-title').waitFor()
   assert.equal(await page.getByLabel('Staff', { exact: true }).locator('option').count(), 2)
@@ -86,9 +113,24 @@ try {
   await button('Copy current aria').click()
   await page.locator('.ens-title').waitFor()
   assert.equal(await page.getByLabel('Staff', { exact: true }).locator('option').count(), 4)
+  const plan = page.waitForResponse((r) => r.url().endsWith('/ensemble/plan'))
+  await button('Solo selected staff').click()
+  await button('Loop score bar').click()
+  await button('Play score').click()
+  assert.ok((await (await plan).json()).events.length)
+  await page.waitForFunction(() => {
+    const line = document.querySelector('line[data-width]')
+    return line?.style.visibility === 'visible' && line.transform.baseVal.getItem(0).matrix.e > 215
+  })
   await button('Play recording').click()
   await page.waitForFunction(() => document.querySelector('.ens-audio audio')?.currentTime > 0.1)
-  await button('Pause recording').click()
+  assert(await button('Play score').isVisible())
+  await button('Play score').click()
+  await button('Play recording').waitFor()
+  await button('Stop score').click()
+  await button('Solo selected staff').click()
+  await button('Loop score bar').click()
+  console.log('Ensemble score plan, playhead, solo, loop control and recording handoff OK')
   await tab('Assist').click()
   assert.equal(await page.locator('.ens-assist .ens-entry').count(), 2)
   assert(await button('Send bar for review').isDisabled())

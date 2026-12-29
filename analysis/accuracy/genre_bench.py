@@ -102,6 +102,60 @@ def conversion():
     return result
 
 
+def playback():
+    """Check a hand-timed event schedule independently of the audio decoder."""
+    from server.audition import plan
+    from server.ensemble import EnsembleScore, Measure, Track
+
+    score = EnsembleScore(
+        tracks=[
+            Track(id="rh", name="Right", family="piano"),
+            Track(id="lh", name="Left", family="piano"),
+            Track(id="vn", name="Violin", family="strings"),
+        ],
+        bars=[
+            Measure(
+                start=1,
+                end=3,
+                swing=0.75,
+                notes=[
+                    dict(track="rh", pitch=74, start=0.5, duration=0.25),
+                    dict(track="lh", pitch=40, start=1, duration=2, technique="pedal"),
+                    dict(track="rh", pitch=68, start=1.5, duration=0.5),
+                    dict(track="vn", pitch=78, start=3, duration=1, tie=True),
+                ],
+            ),
+            Measure(
+                start=3,
+                end=6,
+                meter="3/4",
+                notes=[
+                    dict(track="vn", pitch=78, start=0, duration=1),
+                    dict(track="rh", pitch=63, start=1, duration=1, offset=0.25),
+                ],
+            ),
+        ],
+    )
+    # Track, pitch, attack and sounding length in seconds (including pedal and tie).
+    reference = [
+        ("rh", 74, 1.375, 0.0625),
+        ("lh", 40, 1.5, 1.0),
+        ("rh", 68, 1.875, 0.625),
+        ("vn", 78, 2.5, 1.5),
+        ("rh", 63, 4.25, 0.75),
+    ]
+    result = plan(score)
+    events = [
+        (e["track"], e["pitch"], round(e["start"], 6), round(e["end"] - e["start"], 6))
+        for e in result["events"]
+    ]
+    return dict(
+        scope="Playback plan only. Track, pitch, onset and duration to 1 microsecond.",
+        exact=benchmark.compare(reference, events),
+        duration_preserved=result["duration"] == 6,
+    )
+
+
 def validate_study(data):
     frozen = json.loads((BASE / "phases/00-baseline.json").read_text())
     if data["input_sha256"] != frozen["input_sha256"]:
@@ -127,7 +181,10 @@ def evaluate(phase):
         genres = run(phase)
         if not isinstance(genres, dict) or not genres:
             raise ValueError("Missing genre probes for this phase.")
-    return dict(phase=phase, provenance=code, baroque=baroque, conversion=conversion(), genres=genres)
+    report = dict(phase=phase, provenance=code, baroque=baroque, conversion=conversion(), genres=genres)
+    if phase >= 7:
+        report["playback"] = playback()
+    return report
 
 
 def record(phase):
@@ -146,6 +203,8 @@ def record(phase):
     print("Score conversion only", report["conversion"]["exact"])
     if report["genres"]:
         print("Genre probes", ", ".join(report["genres"]))
+    if "playback" in report:
+        print("Playback timing only", report["playback"]["exact"])
 
 
 if __name__ == "__main__":

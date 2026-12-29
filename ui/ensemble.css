@@ -294,3 +294,19 @@
   display: grid;
   gap: 12px;
 }
+.ens-samples {
+  font-size: 12px;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+.ens-samples summary {
+  cursor: pointer;
+  color: #cbb7fc;
+}
+.ens-samples label,
+.ens-samples div {
+  margin-top: 8px;
+}
+.ens-samples input {
+  width: 100%;
+}

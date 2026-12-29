@@ -7,6 +7,7 @@ import type { EnsembleScore, Profile } from './ensembleTypes'
 import './studioLibrary.css'
 import { EnsembleImport } from './EnsembleImport'
 import { EnsembleAudio } from './EnsembleAudio'
+import { EnsemblePlayer } from './EnsemblePlayer'
 type Entry = { id: string; title: string; bars: number; tracks: number; profile: string }
 
 export function StudioLibrary({ aria, exit }: { aria: Project; exit: () => void }) {
@@ -49,6 +50,7 @@ export function StudioLibrary({ aria, exit }: { aria: Project; exit: () => void 
         key={score.id}
         initial={score}
         onSave={save}
+        toolbar={(ctx) => <EnsemblePlayer ctx={ctx} />}
         belowToolbar={(ctx) => (ctx.score.audio ? <EnsembleAudio ctx={ctx} /> : null)}
         review={(ctx) => <EnsembleReview ctx={ctx} />}
         onExit={() => show(undefined)}

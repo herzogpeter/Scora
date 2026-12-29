@@ -5,6 +5,8 @@ import { colors, clamp, request, send } from './model'
 import { lengthOf, type EnsembleScore, type EnsembleNote, type Track, type Measure } from './ensembleTypes'
 import { EnsembleSheet, pitchName } from './EnsembleSheet'
 import './ensemble.css'
+import { SamplePanel } from './SamplePanel'
+import { loadSamples } from './sampleLibrary'
 import { EnsembleAssist } from './EnsembleAssist'
 import { EnsembleRhythm } from './EnsembleRhythm'
 
@@ -91,6 +93,9 @@ function saveFile(blob: Blob, name: string) {
 }
 
 export function Ensemble({ initial, onExit, onSave, toolbar, belowToolbar, review }: Props) {
+  useEffect(() => {
+    void loadSamples().catch(() => {})
+  }, [])
   const [score, setScore] = useState(initial),
     [saved, setSaved] = useState(initial)
   const [past, setPast] = useState<EnsembleScore[]>([]),
@@ -888,6 +893,7 @@ export function Ensemble({ initial, onExit, onSave, toolbar, belowToolbar, revie
                       step={0.1}
                       set={(v) => update({ ...score, tuning: v })}
                     />
+                    <SamplePanel key={track.family + track.program} track={track} />
                   </>
                 )}
               </>
