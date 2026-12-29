@@ -11,6 +11,7 @@ export type EnsembleContext = {
   score: EnsembleScore
   index: number
   reviewing?: boolean
+  playhead?: (quarter: number | null) => void
   update: (score: EnsembleScore) => void
   go: (index: number) => void
   select: (track: string, id?: string) => void
@@ -269,7 +270,15 @@ export function Ensemble({ initial, onExit, onSave, toolbar, belowToolbar, revie
       warn((e as Error).message)
     }
   }
-  const ctx = { score, index, track, note, go, select, update, warn }
+  const marker = useRef<SVGLineElement>(null)
+  function playhead(q: number | null) {
+    const line = marker.current
+    if (!line) return
+    line.style.visibility = q == null ? 'hidden' : 'visible'
+    const x = 203 + ((Number(line.dataset.width) - 247) * (q ?? 0)) / length
+    line.setAttribute('transform', 'translate(' + x + ',0)')
+  }
+  const ctx = { playhead, score, index, track, note, go, select, update, warn }
   useEffect(() => {
     function key(e: KeyboardEvent) {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 's') {
@@ -442,6 +451,7 @@ export function Ensemble({ initial, onExit, onSave, toolbar, belowToolbar, revie
             current={track.id}
             selected={note?.id}
             select={select}
+            marker={marker}
             highlight={highlight}
           />
         </div>
@@ -593,12 +603,22 @@ export function Ensemble({ initial, onExit, onSave, toolbar, belowToolbar, revie
                             Technique
                             <input
                               maxLength={160}
-                              placeholder="Legato…"
+                              placeholder={track.family === 'piano' ? 'pedal' : 'Legato…'}
+                              title={
+                                track.family === 'piano'
+                                  ? 'Enter “pedal” to sustain both hands for the written length of this note.'
+                                  : undefined
+                              }
                               value={note.technique}
                               onChange={(e) => changeNote({ technique: e.target.value })}
                             />
                           </label>
                         </div>
+                        {track.family === 'piano' && (
+                          <small>
+                            Enter “pedal” in Technique to sustain both hands for this note’s written length.
+                          </small>
+                        )}
                         <small>
                           Tuplet size 2–32. Set the actual start and length in quarter units. Use 0 for
                           regular notes.

@@ -1,0 +1,87 @@
+.lib-body .ens-import-options label:first-child {
+  min-width: 104px;
+  flex: 1;
+}
+.lib-body .ens-import-options label {
+  min-width: 78px;
+  flex: 1;
+}
+.lib-body .ens-import-options input[type='number'] {
+  width: 100%;
+}
+.lib-body .ens-import-options label.ens-inline {
+  display: flex;
+  align-items: center;
+  flex: none;
+}
+.lib-body .ens-import-options input[type='checkbox'] {
+  width: 16px;
+  height: 16px;
+  min-height: 0;
+  accent-color: var(--accent);
+}
+.lib-body label.ens-recording {
+  min-height: 38px;
+}
+.lib-body .ens-import-title {
+  flex: 1.6;
+  min-width: 160px;
+}
+.ens-progress {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  font-size: 12px;
+  color: var(--accent);
+}
+.ens-progress progress {
+  accent-color: var(--accent);
+  flex: 1;
+}
+.ens-audio {
+  border-bottom: var(--line);
+  background: #18191f;
+}
+.ens-audio-row {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px var(--pad);
+}
+.ens-audio-row small {
+  font: 12px var(--mono);
+}
+.ens-wave {
+  flex: 1;
+  position: relative;
+  height: 30px;
+  background: #101116;
+  border-radius: 5px;
+}
+.ens-wave:focus-within {
+  outline: 2px solid var(--accent);
+}
+.ens-wave svg,
+.ens-wave input {
+  width: 100%;
+  height: 100%;
+  position: absolute;
+  inset: 0;
+}
+.ens .ens-wave input {
+  opacity: 0;
+  cursor: crosshair;
+  margin: 0;
+  height: 100%;
+  padding: 0;
+}
+.ens-spectrum {
+  width: 100%;
+  height: clamp(100px, 17vh, 195px);
+  cursor: crosshair;
+}
+.ens .ens-audio-row select {
+  width: 76px;
+  font: 12px var(--mono);
+  height: 28px;
+}

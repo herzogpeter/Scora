@@ -126,6 +126,21 @@ def midi_bytes(score):
 
     # Reserve channel 10 for percussion. Give each pitch bend its own channel
     # so microtones within a chord never detune the other sounding notes.
+    # Only explicit pedal marks send a controller. The diagnostic
+    # 'possible pedal' technique leaves the original releases intact.
+    piano = {t.id for t in score.tracks if t.family == "piano"}
+    spans = sorted(
+        (starts[i] + _performed(b, n.start), starts[i] + _performed(b, n.start + n.duration))
+        for i, b in enumerate(score.bars)
+        for n in b.notes
+        if n.track in piano and n.technique.strip().lower() == "pedal"
+    )
+    pedal = []
+    for a, z in spans:
+        if pedal and a <= pedal[-1][1]:
+            pedal[-1] = (pedal[-1][0], max(z, pedal[-1][1]))
+        else:
+            pedal.append((a, z))
     pitched, drums = 0, 0
     for track in score.tracks:
         buckets = defaultdict(list)
@@ -174,6 +189,16 @@ def midi_bytes(score):
                             )
                         )
                     events.append((0, -1, Message("pitchwheel", channel=channel, pitch=bend)))
+            if track.id in piano:
+                for a, z in pedal:
+                    for tick, value in [(a, 127), (z, 0)]:
+                        events.append(
+                            (
+                                tick,
+                                -1,
+                                Message("control_change", channel=channel, control=64, value=value),
+                            )
+                        )
             for i, note in entries:
                 bar = score.bars[i]
                 onset = min(

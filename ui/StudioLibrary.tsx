@@ -5,6 +5,8 @@ import { Ensemble } from './Ensemble'
 import { EnsembleReview } from './EnsembleReview'
 import type { EnsembleScore, Profile } from './ensembleTypes'
 import './studioLibrary.css'
+import { EnsembleImport } from './EnsembleImport'
+import { EnsembleAudio } from './EnsembleAudio'
 type Entry = { id: string; title: string; bars: number; tracks: number; profile: string }
 
 export function StudioLibrary({ aria, exit }: { aria: Project; exit: () => void }) {
@@ -47,6 +49,7 @@ export function StudioLibrary({ aria, exit }: { aria: Project; exit: () => void 
         key={score.id}
         initial={score}
         onSave={save}
+        belowToolbar={(ctx) => (ctx.score.audio ? <EnsembleAudio ctx={ctx} /> : null)}
         review={(ctx) => <EnsembleReview ctx={ctx} />}
         onExit={() => show(undefined)}
       />
@@ -60,6 +63,8 @@ export function StudioLibrary({ aria, exit }: { aria: Project; exit: () => void 
         </button>
         <h1>Ensembles</h1>
         <p>Work with independent voices, chords and instruments. Your projects stay on this computer.</p>
+        <EnsembleImport profiles={profiles} busy={busy} launch={launch} />
+        {problem && <p role="alert">{problem}</p>}
         <section>
           <div className="lib-head">
             <Layers3 />
@@ -148,7 +153,6 @@ export function StudioLibrary({ aria, exit }: { aria: Project; exit: () => void 
             </p>
           </fieldset>
         </section>
-        {problem && <p role="alert">{problem}</p>}
         <section>
           <div className="lib-head">
             Local scores <span>{items.length}</span>

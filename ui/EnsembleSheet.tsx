@@ -1,4 +1,4 @@
-import { useRef, type KeyboardEvent } from 'react'
+import { useRef, type RefObject, type KeyboardEvent } from 'react'
 import { lengthOf, type EnsembleNote, type Measure, type Track } from './ensembleTypes'
 import { useSize } from './model'
 
@@ -72,7 +72,7 @@ export function EnsembleSheet({
   selected,
   select,
   highlight,
-  position,
+  marker,
 }: {
   tracks: Track[]
   bar: Measure
@@ -80,7 +80,7 @@ export function EnsembleSheet({
   selected?: string
   select: (track: string, id?: string) => void
   highlight: boolean
-  position?: number
+  marker?: RefObject<SVGLineElement | null>
 }) {
   const ref = useRef<HTMLDivElement>(null)
   const [available] = useSize(ref)
@@ -288,14 +288,16 @@ export function EnsembleSheet({
             </g>
           )
         })}
-        {position != null && (
-          <path
-            pointerEvents="none"
-            d={'M' + x(position) + ' 34V' + height}
-            stroke="#7653d1"
-            strokeWidth={2}
-          />
-        )}
+        <line
+          ref={marker}
+          data-width={width}
+          pointerEvents="none"
+          visibility="hidden"
+          y1={34}
+          y2={height}
+          stroke="#7653d1"
+          strokeWidth={2}
+        />
       </svg>
     </div>
   )

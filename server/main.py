@@ -19,6 +19,7 @@ from . import accuracy, assignment, audio, continuo, editions, preview, ultra
 from .audio import DATA, MODEL, ROOT, save_wav, spectrogram, transcribe
 from .exports import FORMATS
 from .music import Project, fifths
+from .recordings import router as recordings_router
 from .rules import evaluate
 from .studio import router as studio_router
 from .study import render_reference, study
@@ -57,6 +58,7 @@ async def lifespan(app):
 app = FastAPI(lifespan=lifespan)
 app.include_router(editions.router)
 app.include_router(studio_router)
+app.include_router(recordings_router)
 app.add_middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost", "testserver"])
 
 
