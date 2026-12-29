@@ -14,6 +14,12 @@ const labels: Record<string, string> = {
   'vocals.wav': 'Vocals',
   'voice.wav': 'Voice',
   'ensemble.wav': 'Ensemble',
+  'section-strings.wav': 'Strings',
+  'section-woodwinds.wav': 'Woodwinds',
+  'section-brass.wav': 'Brass',
+  'section-percussion.wav': 'Percussion',
+  'section-voices.wav': 'Voices',
+  'section-residual.wav': 'Residual',
 }
 export function EnsembleAudio({ ctx }: { ctx: EnsembleContext }) {
   const { score, index, track, warn } = ctx
@@ -283,15 +289,32 @@ export function EnsembleAudio({ ctx }: { ctx: EnsembleContext }) {
           <select
             className={score.profile === 'orchestra' ? 'ens-source ens-orchestra-source' : 'ens-source'}
             aria-label="Recording source"
-            title="Listen to one part. The waveform and spectrum show the full mix."
+            title={
+              source.startsWith('section-')
+                ? 'Estimated section. The waveform and spectrum show the full mix.'
+                : 'Listen to one part. The waveform and spectrum show the full mix.'
+            }
             value={source}
             onChange={(e) => switchSource(e.target.value)}
           >
-            {sources.map((name) => (
-              <option key={name} value={name}>
-                {sourceName(name)}
-              </option>
-            ))}
+            {sources
+              .filter((name) => !name.startsWith('section-'))
+              .map((name) => (
+                <option key={name} value={name}>
+                  {sourceName(name)}
+                </option>
+              ))}
+            {sources.some((name) => name.startsWith('section-')) && (
+              <optgroup label="Estimated sections">
+                {sources
+                  .filter((name) => name.startsWith('section-'))
+                  .map((name) => (
+                    <option key={name} value={name}>
+                      {sourceName(name)}
+                    </option>
+                  ))}
+              </optgroup>
+            )}
           </select>
         )}
         <button

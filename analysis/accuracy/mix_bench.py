@@ -71,6 +71,28 @@ def auto_measure(profile, probe, checksum):
     return dict(**result, **compare(ref, est))
 
 
+def section_trials(bank):
+    from functools import partial
+
+    from .concert_probe import fixture, measure
+
+    stereo, ref = fixture()
+    results = {}
+    for mode in ("sections", "fused"):
+        decode = partial(recognition.decode, section_mode=mode)
+        row = results[mode] = dict(
+            concert=measure(stereo.mean(axis=1), stereo, ref, decode),
+            orchestra=genre_cases.measure("orchestra", genre_cases.PROBES["orchestra"], decode),
+        )
+        if bank:
+            from .bank_probe import CLOCK, build
+
+            other, truth = build()
+            score = decode(other.mean(axis=1), "orchestra", stereo=other, **CLOCK)
+            row["bank"] = compare(truth, genre_bench.written_events(score))
+    return results
+
+
 def evaluate(phase):
     if phase not in range(1, 9):
         raise ValueError("Choose a phase between 1 and 8.")
@@ -106,6 +128,8 @@ def evaluate(phase):
         from .bank_probe import run as native_bank
 
         report["bank"] = native_bank()
+    if phase >= 5:
+        report["section_trials"] = section_trials("bank" in report)
     return report
 
 

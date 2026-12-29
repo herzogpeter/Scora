@@ -6,6 +6,24 @@ import { LaterAnchor, readClock } from './RecordingClock'
 import './ensembleAudio.css'
 
 const acceptedAudio = 'audio/*,video/*,.aif,.aiff,.flac,.ogg,.m4a'
+const sectionOptions = [
+  {
+    key: 'listen',
+    label: 'Mix with listening tracks',
+    help: 'Transcribe the full mix and create section tracks for listening.',
+  },
+  {
+    key: 'fused',
+    label: 'Mix + section estimates',
+    help: 'Transcribe using both the full mix and the estimated sections.',
+  },
+  {
+    key: 'sections',
+    label: 'Estimated sections only',
+    help: 'Transcribe the estimated sections alone. Quiet lines can disappear.',
+  },
+  { key: 'mix', label: 'Mix only', help: 'Transcribe the original mix without creating listening tracks.' },
+]
 type Decoders = { profiles: string[]; demucs: boolean; split: string[]; extras?: Track[] }
 type Progress = { percent: number; message: string; error?: string; score?: EnsembleScore }
 type Props = {
@@ -124,6 +142,7 @@ export function EnsembleImport({ profiles, busy, launch }: Props) {
   const [fit, fitBeats] = useState(true)
   const [separate, split] = useState(false)
   const [parts, changeParts] = useState<string[]>()
+  const [sectionMode, setSectionMode] = useState(sectionOptions[0])
   const [isolated, setIsolated] = useState(false)
   const [stems, attach] = useState<Record<string, File>>({})
   useEffect(() => {
@@ -152,6 +171,7 @@ export function EnsembleImport({ profiles, busy, launch }: Props) {
     const form = new FormData(e.currentTarget)
     form.set('file', file)
     form.set('profile', profile.id)
+    form.set('section_mode', orchestra && !useIsolated ? sectionMode.key : 'mix')
     if (orchestra) form.set('parts', JSON.stringify(picked))
     if (useIsolated) for (const id of picked) form.append('isolated', stems[id])
     form.set('title', title.trim() || 'Untitled recording')
@@ -244,6 +264,31 @@ export function EnsembleImport({ profiles, busy, launch }: Props) {
                     <p style={{ flex: 2 }}>
                       Learned tracks connected phrases. Follow all phrases also considers isolated entries.
                       Classic uses the original range and timbre rules.
+                    </p>
+                  </div>
+                )}
+                {!isolated && (
+                  <div className="lib-form">
+                    <label>
+                      Section separation
+                      <select
+                        aria-label="Section separation"
+                        aria-describedby="ens-section-help"
+                        name="section_mode"
+                        value={sectionMode.key}
+                        onChange={(e) => setSectionMode(sectionOptions[e.currentTarget.selectedIndex])}
+                      >
+                        {sectionOptions.map((o) => (
+                          <option key={o.key} value={o.key}>
+                            {o.label}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    <p id="ens-section-help" style={{ flex: 2 }}>
+                      {sectionMode.help}
+                      {sectionMode.key !== 'mix' &&
+                        ' Automatic sections are approximations and may contain other instruments.'}
                     </p>
                   </div>
                 )}

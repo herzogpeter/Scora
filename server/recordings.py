@@ -134,6 +134,7 @@ def analyze(pid, tmp, opts):
 def upload(
     file: UploadFile,
     profile: str = Form(...),
+    section_mode: str = Form("mix", pattern="^(mix|listen|sections|fused)$"),
     instrument_model: str = Form("learned", pattern="^(learned|classic|phrases)$"),
     title: str = Form("Recording", max_length=140),
     bpm: float = Form(0, ge=0, le=240),
@@ -155,6 +156,7 @@ def upload(
         raise HTTPException(422, "Invalid key or meter.") from None
     if (
         profile not in recognition.PROFILES
+        or (section_mode != "mix" and (profile != "orchestra" or isolated))
         or (bpm and bpm < 25)
         or (tuning and tuning < 300)
         or (bool(later_time) != bool(later_bar))
@@ -195,6 +197,7 @@ def upload(
             tmp,
             dict(
                 profile=profile,
+                section_mode=section_mode,
                 instrument_model=instrument_model,
                 title=title.strip() or "Recording",
                 bpm=bpm,

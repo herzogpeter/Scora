@@ -178,12 +178,17 @@ def decode(
     isolated=None,
     later=None,
     instrument_model="learned",
+    section_mode="mix",
     progress=lambda *_: None,
 ):
     if profile not in PROFILES or not 1 <= subdivision <= 32 or (split and profile not in SPLIT):
         raise ValueError("Choose a supported transcription profile and grid.")
     if instrument_model not in ("classic", "learned", "phrases"):
         raise ValueError("Unknown instrument model.")
+    if section_mode not in ("mix", "listen", "sections", "fused") or (
+        section_mode != "mix" and (profile != "orchestra" or isolated is not None)
+    ):
+        raise ValueError("Choose section estimation for a single orchestral mix.")
     roster = instrumentation(profile, parts)
     tuning = tuning or concert_clock.estimate_tuning(y)
     template = Measure(meter=meter, bpm=bpm or 120, key=key)
@@ -196,6 +201,12 @@ def decode(
         hits = separate_tracks(isolated, roster, tuning, len(y), progress, folder)
     else:
         hits = recognize(y, profile, tuning, progress, stereo, split, folder, roster, instrument_model)
+    if section_mode != "mix":
+        from .section_pass import process
+
+        hits = process(
+            y, stereo, tuning, progress, roster, hits, section_mode, folder, instrument_model
+        )
     progress(90, "Writing measures and ties")
     write_events(bars, hits, subdivision)
     if profile in BAND:

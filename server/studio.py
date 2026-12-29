@@ -20,6 +20,10 @@ lock = threading.Lock()
 AUDIO = ("audio.wav", "source.flac", "drums.wav", "bass.wav", "other.wav", "vocals.wav") + tuple(
     f"part-{t.id}.wav" for t in orchestra_desks()
 )
+AUDIO += tuple(
+    f"section-{name}.wav"
+    for name in ("strings", "woodwinds", "brass", "percussion", "voices", "residual")
+)
 MEDIA = (*AUDIO, "spectrum.png", "peaks.json")
 
 
