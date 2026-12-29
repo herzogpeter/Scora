@@ -72,8 +72,10 @@ def arrange(request: Arrangement):
                 bar.section = request.section
             if request.chords is not None and i == a:
                 bar.chords = sorted(request.chords, key=lambda c: c.start)
-            if "meter" in changes and changes["meter"] != bar.meter and links:
-                raise ValueError(f"Resolve outgoing ties in bar {i + 1} before changing its meter.")
+            if "meter" in changes and changes["meter"] != bar.meter:
+                if links:
+                    raise ValueError(f"Resolve outgoing ties in bar {i + 1} before changing its meter.")
+                bar.pulses = []
             bar = Measure.model_validate({**bar.model_dump(), **changes})
             if request.subdivision:
                 snap(bar, request.subdivision, request.strength, protected)

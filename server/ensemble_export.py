@@ -13,6 +13,7 @@ from mido import Message, MetaMessage, MidiFile, MidiTrack, bpm2tempo
 from .ensemble_harmony import FORMS
 from .exports import clean_text, elem, ly_string
 from .music import fifths
+from .pulse import warp
 
 # Exact triplets, quintuplets, septuplets and nonuplets. Round endpoints rather than
 # durations, so adjacent notes stay adjacent after conversion to integer ticks.
@@ -82,7 +83,7 @@ def _performed(bar, t):
     whole, frac = divmod(t, 1)
     if whole + 1 <= bar.quarters:
         frac = 2 * frac * bar.swing if frac < 0.5 else bar.swing + (2 * frac - 1) * (1 - bar.swing)
-    return round((whole + frac) * PPQ)
+    return round(warp(bar, whole + frac) * PPQ)
 
 
 def _write_track(file, events, end):

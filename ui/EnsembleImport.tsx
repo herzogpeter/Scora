@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react'
 import { AudioLines, FileAudio } from 'lucide-react'
 import type { Profile, EnsembleScore, Track } from './ensembleTypes'
 import { json, keys } from './model'
+import { LaterAnchor, readClock } from './RecordingClock'
 import './ensembleAudio.css'
 
 const acceptedAudio = 'audio/*,video/*,.aif,.aiff,.flac,.ogg,.m4a'
@@ -84,6 +85,8 @@ export function EnsembleImport({ profiles, busy, launch }: Props) {
   const [file, choose] = useState<File>()
   const [title, name] = useState('')
   const [chosen, select] = useState('')
+  const [estimate, estimateTuning] = useState(false)
+  const [fit, fitBeats] = useState(true)
   const [separate, split] = useState(false)
   const [parts, changeParts] = useState<string[]>()
   const [isolated, setIsolated] = useState(false)
@@ -112,9 +115,9 @@ export function EnsembleImport({ profiles, busy, launch }: Props) {
     if (useIsolated) for (const id of picked) form.append('isolated', stems[id])
     form.set('title', title.trim() || 'Untitled recording')
     form.set('split', String(!!(separate && canSplit && decoders?.demucs)))
-    form.set('align', String(form.has('align')))
-    if (!form.get('bpm')) form.set('bpm', '0')
+    if (estimate) form.set('tuning', '0')
     void launch(async () => {
+      for (const [key, value] of Object.entries(readClock(form))) form.set(key, String(value))
       const extra = useIsolated ? picked.reduce((total, id) => total + stems[id].size, 0) : 0
       if (file.size + extra > 1024 ** 3) throw Error('Choose recordings totaling up to 1 GiB.')
       report({ percent: 0, message: 'Opening recording…' })
@@ -256,6 +259,7 @@ export function EnsembleImport({ profiles, busy, launch }: Props) {
                 A4 · Hz
                 <input
                   name="tuning"
+                  disabled={estimate}
                   type="number"
                   required
                   defaultValue={440}
@@ -275,7 +279,23 @@ export function EnsembleImport({ profiles, busy, launch }: Props) {
             </div>
             <div className="lib-form ens-import-options">
               <label className="ens-inline">
-                <input type="checkbox" name="align" defaultChecked />
+                <input
+                  type="checkbox"
+                  checked={estimate}
+                  onChange={(e) => estimateTuning(e.target.checked)}
+                />
+                Estimate tuning near A440
+              </label>
+              {fit && <LaterAnchor />}
+            </div>
+            <div className="lib-form ens-import-options">
+              <label className="ens-inline">
+                <input
+                  type="checkbox"
+                  name="align"
+                  checked={fit}
+                  onChange={(e) => fitBeats(e.target.checked)}
+                />
                 Align to recorded attacks
               </label>
               {canSplit && (

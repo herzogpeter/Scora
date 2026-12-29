@@ -1,37 +1,21 @@
 """Shared acoustic timeline for local ensemble decoders. No reference score input."""
 
+import json
 import math
 from bisect import bisect_right
+from dataclasses import asdict
 
 import numpy as np
 
-from . import alignment, audio
+from . import audio, concert_clock
 from .ensemble import EnsembleNote, EnsembleScore, Measure
 from .profiles import tracks
+from .pulse import warp
 
 LINES = ["chamber", "satb", "renaissance", "romantic"]
 BAND = ["pop", "rock", "jazz", "folk", "electronic"]
 PROFILES = ["piano", "solo", *LINES, *BAND, "orchestra"]
 SPLIT = BAND
-
-
-def _bars(y, template, first, align):
-    duration = len(y) / audio.SR
-    seconds = template.quarters * 60 / template.bpm
-    count = math.ceil((duration - first) / seconds - 1e-6)
-    if not (1 <= count <= 4000 and 0 <= first <= duration - 0.1):
-        raise ValueError("Check the first beat, duration and meter. At most 4,000 bars are supported.")
-    starts = [first + i * seconds for i in range(count + 1)]
-    if align and count > 1:
-        if template.meter in {"2/4", "3/4", "4/4", "6/8"}:
-            starts, _ = alignment.fit_recording(y, audio.SR, template.bpm, template.meter, first)
-        else:
-            starts[-1] = duration
-            starts, _ = alignment.align(y, audio.SR, starts, int(template.meter.split("/")[0]))
-    return [
-        template.model_copy(deep=True, update={"start": a, "end": b})
-        for a, b in zip(starts, starts[1:])
-    ]
 
 
 def write_events(bars, hits, division):
@@ -44,6 +28,7 @@ def write_events(bars, hits, division):
     def position(sec):
         i = max(0, min(len(bars) - 1, bisect_right(boundaries, sec) - 1))
         u = bars[i].quarters * (sec - boundaries[i]) / (boundaries[i + 1] - boundaries[i])
+        u = warp(bars[i], u, inverse=True)
         return units[i] + min(bars[i].quarters, max(0, math.floor(u * division + 0.5) / division))
 
     seen = set()
@@ -168,14 +153,17 @@ def decode(
     split=False,
     parts=None,
     isolated=None,
+    later=None,
     progress=lambda *_: None,
 ):
     if profile not in PROFILES or not 1 <= subdivision <= 32 or (split and profile not in SPLIT):
         raise ValueError("Choose a supported transcription profile and grid.")
     roster = instrumentation(profile, parts)
-    bpm = bpm or audio.estimate_bpm(y)
-    template = Measure(meter=meter, bpm=bpm, key=key)
-    bars = _bars(y, template, first, align)
+    tuning = tuning or concert_clock.estimate_tuning(y)
+    template = Measure(meter=meter, bpm=bpm or 120, key=key)
+    bars = concert_clock.fit(y, template, not bpm, first, align, later)
+    if stereo is not None and np.array_equal(stereo[:, 0], stereo[:, 1]):
+        stereo = None
     if isolated is not None:
         if profile != "orchestra":
             raise ValueError("Choose the orchestral profile for individual tracks.")
@@ -191,13 +179,21 @@ def decode(
         positions(bars, roster)
         for b in bars:
             b.chords = infer(b, roster)
-    return EnsembleScore.model_validate(
+    score = EnsembleScore.model_validate(
         dict(
             title=title,
             profile=profile,
             audio=True,
+            captured=folder is not None,
             tuning=tuning,
             tracks=roster,
             bars=[b.model_dump() for b in bars],
         )
     )
+    if folder:
+        # Only the raw detection sidecar is reusable. Never publish it via /media.
+        payload = {"hits": [asdict(h) for h in hits], "original": score.model_dump()}
+        (folder / "detections.json").write_text(
+            json.dumps(payload, default=lambda v: v.item(), allow_nan=False), encoding="utf-8"
+        )
+    return score

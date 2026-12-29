@@ -17,7 +17,7 @@ from .profiles import tracks
 
 router = APIRouter(prefix="/api/ensemble")
 lock = threading.Lock()
-AUDIO = ("audio.wav", "drums.wav", "bass.wav", "other.wav", "vocals.wav") + tuple(
+AUDIO = ("audio.wav", "source.flac", "drums.wav", "bass.wav", "other.wav", "vocals.wav") + tuple(
     f"part-{t.id}.wav" for t in tracks("orchestra")
 )
 MEDIA = (*AUDIO, "spectrum.png", "peaks.json")
@@ -44,15 +44,16 @@ def persist(folder, p):
 
 
 def create(p, source=None):
-    p = p.model_copy(update=dict(id=uid(), revision=1, audio=False))
+    p = p.model_copy(update=dict(id=uid(), revision=1, audio=False, captured=False))
     folder = root() / p.id
     folder.mkdir(parents=True)
     try:
         if source and (source / "audio.wav").is_file():
-            for name in MEDIA:
+            for name in (*MEDIA, "detections.json"):
                 if (source / name).is_file():
                     shutil.copyfile(source / name, folder / name)
             p.audio = True
+            p.captured = (folder / "detections.json").is_file()
         persist(folder, p)
     except Exception:
         shutil.rmtree(folder, ignore_errors=True)
@@ -101,7 +102,12 @@ def update(pid: str, p: EnsembleScore):
     with lock:
         folder = directory(pid)
         old = read(folder)
-        if pid != p.id or old.revision != p.revision or old.audio != p.audio:
+        if (
+            pid != p.id
+            or old.revision != p.revision
+            or old.audio != p.audio
+            or old.captured != p.captured
+        ):
             raise HTTPException(409, "This score changed elsewhere. Export your JSON before reopening.")
         p.revision += 1
         persist(folder, p)

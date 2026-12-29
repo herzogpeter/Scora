@@ -82,6 +82,7 @@ class Measure(Record):
     notes: list[EnsembleNote] = Field(default_factory=list, max_length=8192)
     chords: list[Symbol] = Field(default_factory=list, max_length=128)
     section: Text = ""
+    pulses: list[float] = Field(default_factory=list, max_length=31)
     swing: float = Field(0.5, ge=0.5, le=0.75)
 
     @property
@@ -97,6 +98,12 @@ class Measure(Record):
             raise ValueError("Choose a standard major or minor key signature.") from None
         if self.end <= self.start:
             raise ValueError("Bar boundaries must increase.")
+        if self.pulses:
+            edges = [0, *self.pulses, 1]
+            if len(edges) != int(self.meter.split("/")[0]) + 1 or any(
+                b <= a for a, b in zip(edges, edges[1:])
+            ):
+                raise ValueError("Check the beat positions within the bar.")
         q = self.quarters
         if any(
             n.start + n.duration > q + 1e-6
@@ -122,6 +129,7 @@ class EnsembleScore(Record):
     tracks: list[Track] = Field(min_length=1, max_length=64)
     bars: list[Measure] = Field(min_length=1, max_length=4000)
     audio: bool = False
+    captured: bool = False
     revision: int = Field(0, ge=0)
 
     @model_validator(mode="after")

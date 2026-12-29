@@ -30,7 +30,7 @@ def available():
     }
 
 
-def pcm(folder):
+def pcm(folder, *, preserve=False):
     target = folder / "recording.f32"
     subprocess.run(
         [
@@ -52,6 +52,27 @@ def pcm(folder):
             "-f",
             "f32le",
             str(target),
+            # No video, container metadata or attached images in the local audio master.
+            *(
+                [
+                    "-map",
+                    "0:a:0",
+                    "-map_metadata",
+                    "-1",
+                    "-vn",
+                    "-t",
+                    "1801",
+                    "-ac",
+                    "2",
+                    "-c:a",
+                    "flac",
+                    "-compression_level",
+                    "2",
+                    str(folder / "source.flac"),
+                ]
+                if preserve
+                else []
+            ),
         ],
         check=True,
         stderr=subprocess.DEVNULL,
@@ -62,6 +83,9 @@ def pcm(folder):
     stereo = np.fromfile(target, dtype="float32").reshape(-1, 2)
     target.unlink()
     y = stereo.mean(axis=1)
+    if np.max(abs(y)) < 0.05 * np.max(abs(stereo)):
+        # Identical, polarity-inverted channels can cancel in a simple downmix.
+        y = stereo[:, int(np.argmax(np.mean(stereo**2, axis=0)))]
     if not np.isfinite(stereo).all() or np.max(abs(y)) < 1e-5:
         raise ValueError("No audible signal found.")
     return np.clip(y, -1, 1), stereo
@@ -74,7 +98,7 @@ def analyze(pid, tmp, opts):
     try:
         folder = Path(tmp.name)
         update(2, "Reading audio")
-        y, stereo = pcm(folder)
+        y, stereo = pcm(folder, preserve=True)
 
         def read_track(part_id):
             signal, _ = pcm(folder / part_id)
@@ -111,7 +135,9 @@ def upload(
     bpm: float = Form(0, ge=0, le=240),
     meter: str = Form("4/4"),
     key: str = Form("C major"),
-    tuning: float = Form(440, ge=300, le=550),
+    tuning: float = Form(440, ge=0, le=550),
+    later_time: float = Form(0, ge=0, le=1800),
+    later_bar: int = Form(0, ge=0, le=4001),
     subdivision: int = Form(4, ge=1, le=32),
     first: float = Form(0, ge=0, le=1800),
     align: bool = Form(False),
@@ -126,6 +152,9 @@ def upload(
     if (
         profile not in recognition.PROFILES
         or (bpm and bpm < 25)
+        or (tuning and tuning < 300)
+        or (bool(later_time) != bool(later_bar))
+        or (later_bar and (later_bar < 2 or later_time <= first))
         or (split and (profile not in recognition.SPLIT or not audio.MODEL.is_file()))
     ):
         raise HTTPException(422, "Check the selected profile, tempo and separation model.")
@@ -169,6 +198,7 @@ def upload(
                 tuning=tuning,
                 subdivision=subdivision,
                 first=first,
+                later=(later_bar, later_time) if later_bar else None,
                 align=align,
                 split=split,
                 parts=selection,
@@ -189,3 +219,52 @@ def status(pid: str):
     if "saved" in result:
         return dict(percent=100, message="Ready", score=studio.load(result["saved"]))
     return result
+
+
+def clocks(y):
+    """Rank possible downbeats using accent repetition across bars of the opening minute."""
+    from . import alignment
+
+    x = y[: audio.SR * 60]
+    _, _, attacks, strengths, _ = alignment._features(x, audio.SR)
+    if len(attacks) < 2:
+        return []
+    results = []
+    for bpm in alignment.tempo_candidates(x, audio.SR):
+        for meter in ("4/4", "3/4", "6/8", "2/4"):
+            n, d = map(int, meter.split("/"))
+            beat = 60 / bpm * 4 / d
+            best = (-1, 0)
+            for start in np.r_[0, attacks[:12]]:
+                if start > min(len(x) / audio.SR - 0.25, n * beat):
+                    break
+                phase = (attacks - start) / beat
+                residual = abs(phase - np.rint(phase))
+                pulse = np.exp(-0.5 * (residual / 0.12) ** 2)
+                # Prefer strong bar accents and, in compound time, the secondary accent.
+                pos = np.rint(phase) % n
+                weight = 0.5 + 0.5 * (pos == 0) + 0.25 * ((meter == "6/8") & (pos == 3))
+                fit = float(strengths @ (pulse * weight) / max(strengths.sum(), 1e-6))
+                fit *= 1 - 0.05 * float(start) / (n * beat)
+                if fit > best[0]:
+                    best = fit, float(start)
+            results.append((best[0], dict(bpm=bpm, meter=meter, first=round(best[1], 3))))
+    ranked = sorted(results, key=lambda x: -x[0])
+    picks = []
+    for _, guess in ranked:
+        if all(p["bpm"] != guess["bpm"] for p in picks) or all(
+            p["meter"] != guess["meter"] for p in picks
+        ):
+            picks.append(guess)
+    return picks[:6]
+
+
+@router.post("/clocks/{pid}")
+def alternatives(pid: str):
+    from scipy.io import wavfile
+
+    path = studio.directory(pid) / "audio.wav"
+    if not path.is_file():
+        raise HTTPException(404, "Recording unavailable.")
+    rate, pcm = wavfile.read(path, mmap=True)
+    return clocks(pcm[: 60 * rate].astype(np.float32) / 32768)

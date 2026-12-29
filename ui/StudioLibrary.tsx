@@ -53,7 +53,10 @@ export function StudioLibrary({ aria, exit }: { aria: Project; exit: () => void 
         toolbar={(ctx) => <EnsemblePlayer ctx={ctx} />}
         belowToolbar={(ctx) => (ctx.score.audio ? <EnsembleAudio ctx={ctx} /> : null)}
         review={(ctx) => <EnsembleReview ctx={ctx} />}
-        onExit={() => show(undefined)}
+        onExit={() => {
+          setItems([])
+          show(undefined)
+        }}
       />
     )
   return (

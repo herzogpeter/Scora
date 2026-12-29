@@ -147,7 +147,7 @@ def test_individual_tracks_preserve_unison_and_reject_bad_timing(tmp_path, monke
     assert "score" in result, result
     score = result["score"]
     streams = client.get(url + "sources/" + score["id"]).json()
-    assert streams == ["audio.wav", "part-vn1.wav", "part-vn2.wav"]
+    assert streams == ["audio.wav", "source.flac", "part-vn1.wav", "part-vn2.wav"]
     parts = [
         [
             (i, n["pitch"], n["start"], n["duration"])
@@ -159,4 +159,5 @@ def test_individual_tracks_preserve_unison_and_reject_bad_timing(tmp_path, monke
     ]
     assert parts[0] and parts[0] == parts[1]
     assert client.get(url + "media/" + score["id"] + "/part-vn1.wav").content[:4] == b"RIFF"
+    assert client.get(url + "media/" + score["id"] + "/detections.json").status_code == 404
     assert client.get(url + "media/" + score["id"] + "/score.json").status_code == 404

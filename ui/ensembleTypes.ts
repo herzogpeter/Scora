@@ -41,6 +41,7 @@ export type Measure = {
   chords: { start: number; symbol: string }[]
   section: string
   swing: number
+  pulses?: number[]
 }
 export type EnsembleScore = {
   version: 2
@@ -52,6 +53,7 @@ export type EnsembleScore = {
   tracks: Track[]
   bars: Measure[]
   audio: boolean
+  captured?: boolean
   revision: number
 }
 export const lengthOf = (m: string) => {

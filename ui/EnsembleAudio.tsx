@@ -7,6 +7,7 @@ import { clamp, colors, json, position, time } from './model'
 
 const labels: Record<string, string> = {
   'audio.wav': 'Mix',
+  'source.flac': 'Original rate · stereo',
   'bass.wav': 'Bass',
   'drums.wav': 'Drums',
   'other.wav': 'Other',
@@ -134,7 +135,7 @@ export function EnsembleAudio({ ctx }: { ctx: EnsembleContext }) {
     }
     following.current = -1
     mark(switching.current?.at ?? (p.readyState > 0 ? p.currentTime : bar.start))
-  }, [index])
+  }, [index, bar.start, bar.end])
   useEffect(() => {
     if (!playing) return
     const p = player.current!
@@ -186,6 +187,15 @@ export function EnsembleAudio({ ctx }: { ctx: EnsembleContext }) {
         {view.map(({ b, i }) => (
           <g key={i}>
             <path stroke="#cdc5ed88" strokeDasharray="4 4" d={'M' + x(b.start) + ' 0v150'} />
+            {b.pulses?.map((pulse, k) => (
+              <path
+                key={k}
+                className="ens-pulse"
+                stroke="#cdc5ed55"
+                strokeDasharray="1 5"
+                d={'M' + x(b.start + pulse * (b.end - b.start)) + ' 18v132'}
+              />
+            ))}
             <text x={x(b.start) + 5} y={15} fill="#fdf7ff" fontSize="12">
               {i + 1}
             </text>

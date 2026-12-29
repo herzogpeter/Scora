@@ -25,3 +25,16 @@
 .ens .ens-tabs button {
   font-size: 13px;
 }
+.ens-regrid {
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+}
+.ens-regrid summary {
+  color: var(--accent);
+  font-size: 13px;
+  cursor: pointer;
+}
+.ens-regrid form {
+  margin-top: 10px;
+}
