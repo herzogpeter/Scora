@@ -113,6 +113,7 @@ class Measure(Record):
 
 class EnsembleScore(Record):
     version: Literal[2] = 2
+    accepted: list[Identifier] = Field(default_factory=list, max_length=50000)
     id: str = Field(default_factory=uid, pattern=r"^[0-9a-f]{32}$")
     title: Text = "Untitled ensemble"
     profile: Identifier = "general"

@@ -128,3 +128,31 @@ def export(fmt: str, p: EnsembleScore):
         return Response(fn(p), media_type=mime)
     except (ValueError, OverflowError) as e:
         raise HTTPException(422, str(e)) from None
+
+
+@router.get("/profiles")
+def profiles():
+    from .profiles import catalog
+
+    return catalog()
+
+
+@router.post("/assess")
+def assess(score: EnsembleScore, reference: EnsembleScore | None = None):
+    from .ensemble_metrics import compare, recording_agreement
+    from .style_rules import assess as evaluate
+
+    try:
+        result = evaluate(score)
+        comparison = compare(score, reference) if reference else None
+        agreement = recording_agreement(score, directory(score.id)) if score.audio else None
+    except ValueError as e:
+        raise HTTPException(422, str(e)) from None
+    f1 = comparison["f1"] if comparison else None
+    return dict(
+        **result,
+        comparison=comparison,
+        accuracy=round(100 * f1, 2) if f1 is not None else None,
+        agreement=agreement,
+        scope="Exact written events use staff order, bar, onset, sounding pitch and duration. Only an independently checked reference measures accuracy. Audio agreement estimates spectral support and cannot identify a player.",
+    )

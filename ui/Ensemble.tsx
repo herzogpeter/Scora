@@ -8,6 +8,7 @@ import './ensemble.css'
 export type EnsembleContext = {
   score: EnsembleScore
   index: number
+  reviewing?: boolean
   update: (score: EnsembleScore) => void
   go: (index: number) => void
   select: (track: string, id?: string) => void
@@ -48,7 +49,7 @@ export function Numeric({
     <label>
       {label}
       <input
-        aria-label={label}
+        aria-label={label || 'Bar number'}
         type="number"
         ref={ref}
         min={min}
@@ -429,9 +430,19 @@ export function Ensemble({ initial, onExit, onSave, toolbar, belowToolbar, revie
             ))}
           </div>
           <div className="ens-panel" role="tabpanel">
-            {panel === 'Review' ? (
-              review?.(ctx)
-            ) : (
+            {review && (
+              <div hidden={panel !== 'Review'} className="ens-review-holder">
+                {review({
+                  ...ctx,
+                  reviewing: panel === 'Review',
+                  select: (staff, id) => {
+                    setPart(staff)
+                    setSelected(id ?? '')
+                  },
+                })}
+              </div>
+            )}
+            {panel !== 'Review' && (
               <>
                 <label>
                   {note && panel === 'Notes' ? 'Move note to staff' : 'Staff'}

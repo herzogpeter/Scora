@@ -64,3 +64,23 @@ def test_adapter_independent():
     converted = from_aria(p)
     assert len(converted.bars) == 24 and len(converted.tracks) == 4
     assert p.model_dump_json() == old
+
+
+def test_every_profile_survives_creation_and_evaluation(tmp_path, monkeypatch):
+    monkeypatch.setattr(audio, "DATA", tmp_path)
+    client = TestClient(app)
+    profiles = client.get("/api/ensemble/profiles").json()
+    assert len({x["id"] for x in profiles}) == len(profiles) == 13
+    for profile in profiles:
+        p = EnsembleScore(profile=profile["id"], tracks=profile["tracks"], bars=[Measure()])
+        empty = client.post("/api/ensemble/assess", json=dict(score=p.model_dump())).json()
+        assert empty["accuracy"] is None and empty["agreement"] is None
+        p.bars[0].notes.append(EnsembleNote(track=p.tracks[0].id, pitch=65, start=0, duration=0.5))
+        res = client.post(
+            "/api/ensemble/assess", json=dict(score=p.model_dump(), reference=p.model_dump())
+        ).json()
+        assert res["accuracy"] == 100 and res["comparison"]["matched"] == 1
+        assert all(
+            {"source", "reason", "fix", "track", "id", "bar", "note", "category"} <= set(f)
+            for f in res["findings"]
+        )

@@ -37,3 +37,4 @@ node tests/reference.mjs
 node tests/rhythm.mjs
 node tests/lyrics.mjs
 node tests/print.mjs
+node tests/ensembles.mjs

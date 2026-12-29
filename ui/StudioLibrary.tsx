@@ -2,7 +2,8 @@ import { useEffect, useState } from 'react'
 import { ArrowLeft, ArrowUpRight, Layers3, Music4, Plus, Upload } from 'lucide-react'
 import { json, send, type Project } from './model'
 import { Ensemble } from './Ensemble'
-import type { EnsembleScore } from './ensembleTypes'
+import { EnsembleReview } from './EnsembleReview'
+import type { EnsembleScore, Profile } from './ensembleTypes'
 import './studioLibrary.css'
 type Entry = { id: string; title: string; bars: number; tracks: number; profile: string }
 
@@ -12,6 +13,14 @@ export function StudioLibrary({ aria, exit }: { aria: Project; exit: () => void 
   const [problem, warn] = useState('')
   const [busy, setBusy] = useState(false)
   const [title, setTitle] = useState('Untitled ensemble')
+  const [profiles, setProfiles] = useState<Profile[]>([])
+  const [selected, choose] = useState('general')
+  const profile = profiles.find((p) => p.id === selected)
+  useEffect(() => {
+    json<Profile[]>('ensemble/profiles')
+      .then(setProfiles)
+      .catch((e) => warn(e.message))
+  }, [])
   const [count, setCount] = useState(8)
   useEffect(() => {
     if (!score)
@@ -32,7 +41,16 @@ export function StudioLibrary({ aria, exit }: { aria: Project; exit: () => void 
     }
   }
   const save = (p: EnsembleScore) => json<EnsembleScore>('ensemble/scores/' + p.id, send(p, 'PUT'))
-  if (score) return <Ensemble key={score.id} initial={score} onSave={save} onExit={() => show(undefined)} />
+  if (score)
+    return (
+      <Ensemble
+        key={score.id}
+        initial={score}
+        onSave={save}
+        review={(ctx) => <EnsembleReview ctx={ctx} />}
+        onExit={() => show(undefined)}
+      />
+    )
   return (
     <main className="studio-library">
       <div className="lib-body">
@@ -47,7 +65,24 @@ export function StudioLibrary({ aria, exit }: { aria: Project; exit: () => void 
             <Layers3 />
             New score
           </div>
-          <fieldset disabled={busy}>
+          <fieldset disabled={busy || !profile}>
+            <div className="lib-form">
+              <label>
+                Musical profile
+                <select value={selected} onChange={(e) => choose(e.target.value)}>
+                  {profiles.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <p style={{ flex: 2 }}>
+                {profile?.description}
+                <br />
+                {profile?.tracks.map((t) => t.name).join('  ·  ')}
+              </p>
+            </div>
             <div className="lib-form">
               <label>
                 Score title
@@ -72,7 +107,8 @@ export function StudioLibrary({ aria, exit }: { aria: Project; exit: () => void 
                       'ensemble/scores',
                       send({
                         title,
-                        tracks: [{ id: 'line1', name: 'Melody' }],
+                        profile: selected,
+                        tracks: profile?.tracks,
                         bars: Array.from({ length: count }, (_, i) => ({ start: i * 2, end: (i + 1) * 2 })),
                       })
                     )

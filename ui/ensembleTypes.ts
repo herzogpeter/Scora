@@ -44,6 +44,7 @@ export type Measure = {
 }
 export type EnsembleScore = {
   version: 2
+  accepted: string[]
   id: string
   title: string
   profile: string
@@ -57,3 +58,5 @@ export const lengthOf = (m: string) => {
   const [num, den] = m.split('/').map(Number)
   return (num * 4) / den
 }
+
+export type Profile = { id: string; name: string; description: string; tracks: Track[] }

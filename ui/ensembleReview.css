@@ -1,0 +1,109 @@
+.ens-review {
+  display: grid;
+  gap: 11px;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+  grid-template-columns: minmax(0, 1fr);
+}
+.ens-review summary {
+  cursor: pointer;
+  color: var(--accent);
+}
+.ens-review details p {
+  margin-top: 9px;
+}
+.ens-meters {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 7px;
+}
+.ens-meters div {
+  display: grid;
+  gap: 5px;
+  border: var(--line);
+  border-radius: 7px;
+  padding: 10px;
+  background: #212229;
+}
+.ens-meters strong {
+  font: 500 21px var(--mono);
+}
+.ens-meters i,
+.ens-meters i b {
+  display: block;
+  height: 3px;
+  border-radius: 3px;
+  background: #363741;
+}
+.ens-meters i b {
+  background: #7adbd2;
+}
+.ens-meters div:nth-child(2) b {
+  background: #e5b87d;
+}
+.ens-meters div:nth-child(3) b {
+  background: var(--accent);
+}
+.ens-meters div:nth-child(4) b {
+  background: #96adff;
+}
+.ens-review [role='alert'] {
+  color: #ffa9ba;
+}
+.ens label.ens-reference {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  border: 1px solid #43444d;
+  height: 34px;
+  border-radius: 6px;
+  color: var(--text);
+  position: relative;
+  cursor: pointer;
+}
+.ens-reference svg {
+  width: 16px;
+}
+.ens .ens-reference input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.ens .ens-reference:focus-within {
+  outline: 2px solid var(--accent);
+}
+.ens-flag {
+  display: grid;
+  gap: 6px;
+  border-top: var(--line);
+  padding-top: 10px;
+}
+.ens .ens-flag button:first-child {
+  display: grid;
+  justify-content: start;
+  gap: 5px;
+  text-align: left;
+  white-space: normal;
+  font-size: 13px;
+  line-height: 1.4;
+}
+.ens .ens-flag button:first-child small {
+  text-transform: capitalize;
+  color: #7adbd2;
+  font-weight: 530;
+}
+.ens .ens-flag.high button:first-child small {
+  color: #fb96ac;
+}
+.ens .ens-flag.medium button:first-child small {
+  color: #f1bc75;
+}
+.ens .ens-flag > small {
+  font-size: 11px;
+  color: var(--dim);
+}
+.ens .ens-flag .link {
+  justify-content: flex-start;
+  padding: 4px 0;
+}
