@@ -4,7 +4,7 @@ import UniformTypeIdentifiers
 
 @main
 @MainActor
-final class Studio: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigationDelegate, WKScriptMessageHandler {
+final class Studio: NSObject, NSApplicationDelegate, NSWindowDelegate, WKUIDelegate, WKNavigationDelegate, WKScriptMessageHandler {
     private var window: NSWindow!
     private var web: WKWebView!
     private var engine: Process?
@@ -42,6 +42,7 @@ final class Studio: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigationD
         let screen = NSScreen.main?.visibleFrame.size ?? NSSize(width: 1440, height: 900)
         let size = NSSize(width: min(1520,screen.width-24),height:min(960,screen.height-50))
         window = NSWindow(contentRect: NSRect(origin:.zero,size:size),styleMask:[.titled,.resizable,.closable,.miniaturizable],backing:.buffered,defer:false)
+        window.delegate = self
         window.title = "Scora"
         window.contentMinSize = NSSize(width: 930, height: 685)
         window.backgroundColor = NSColor(calibratedWhite:0.09, alpha:1)
@@ -157,6 +158,28 @@ final class Studio: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigationD
                 }
             }
         }
+    }
+
+    func windowShouldClose(_ sender: NSWindow) -> Bool {
+        NSApp.terminate(nil)
+        return false
+    }
+
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        guard let web = web, !smoke else { return .terminateNow }
+        web.evaluateJavaScript("Boolean(window.__scoraDirty)") { result, _ in
+            if result as? Bool == true {
+                let alert = NSAlert()
+                alert.messageText = "Discard unsaved ensemble changes?"
+                alert.informativeText = "Return to the editor to save your score before quitting."
+                alert.addButton(withTitle: "Return to editor")
+                alert.addButton(withTitle: "Discard and quit")
+                sender.reply(toApplicationShouldTerminate: alert.runModal() == .alertSecondButtonReturn)
+            } else {
+                sender.reply(toApplicationShouldTerminate: true)
+            }
+        }
+        return .terminateLater
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender:NSApplication) -> Bool { true }
