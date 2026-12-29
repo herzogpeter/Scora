@@ -45,3 +45,4 @@ node tests/clocks.mjs
 node tests/instruments.mjs
 node tests/desks.mjs
 node tests/sections_audio.mjs
+node tests/phrase_assist.mjs

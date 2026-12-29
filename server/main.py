@@ -15,7 +15,18 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import StrictInt
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
-from . import accuracy, assignment, audio, continuo, editions, ensemble_review, preview, studio, ultra
+from . import (
+    accuracy,
+    assignment,
+    audio,
+    continuo,
+    editions,
+    ensemble_review,
+    phrase_review,
+    preview,
+    studio,
+    ultra,
+)
 from .audio import DATA, MODEL, ROOT, save_wav, spectrogram, transcribe
 from .exports import FORMATS
 from .music import Project, fifths
@@ -308,6 +319,13 @@ async def ultra_review(request: Request, payload: ultra.ReviewRequest):
 async def assist_ensemble(request: Request, payload: ensemble_review.Request):
     return await run_review(
         request, lambda: ensemble_review.review(payload, studio.directory(payload.score.id))
+    )
+
+
+@app.post("/api/ensemble/phrases")
+async def assist_phrase(request: Request, payload: phrase_review.Request):
+    return await run_review(
+        request, lambda: phrase_review.review(payload, studio.directory(payload.score.id))
     )
 
 

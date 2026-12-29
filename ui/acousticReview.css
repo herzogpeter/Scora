@@ -1,0 +1,47 @@
+.ens-acoustic[open] {
+  border: var(--line);
+  padding: 10px;
+  border-radius: 8px;
+}
+.ens-acoustic p {
+  color: var(--dim);
+  line-height: 1.45;
+}
+.ens-acoustic > div {
+  display: flex;
+  gap: 6px;
+  margin: 10px 0;
+}
+.ens-acoustic > div button {
+  white-space: nowrap;
+}
+.ens-acoustic > div select {
+  min-width: 0;
+  flex: 1;
+}
+.ens .ens-acoustic button.ens-audit-row {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  width: 100%;
+  height: auto;
+  padding: 9px 5px;
+  margin: 6px 0;
+  font-size: 11px;
+  gap: 4px;
+  line-height: 1.5;
+}
+.ens-audit-row strong {
+  grid-column: 1/-1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ens-audit-row b {
+  display: block;
+  font-family: var(--mono);
+}
+.ens-audit-row b[data-weak='true'] {
+  color: #efbd89;
+}
+.ens-audit-row[aria-pressed='true'] {
+  outline: 1px solid var(--accent);
+}

@@ -151,6 +151,10 @@ def evaluate(phase):
         report["section_trials"] = section_trials("bank" in report)
     if phase >= 6:
         report["transposed"] = transposition_trials()
+    if phase >= 7:
+        from .review_probe import run as review_trial
+
+        report["review_trial"] = review_trial()
     return report
 
 

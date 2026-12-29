@@ -1,0 +1,14 @@
+.ens-phrase {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  padding-top: 12px;
+  border-top: var(--line);
+}
+.ens-phrase .ens-diff del {
+  color: #fac2b5;
+  text-decoration: none;
+}
+.ens-phrase .ens-diff span {
+  font-weight: 600;
+}

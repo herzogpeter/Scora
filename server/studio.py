@@ -7,11 +7,11 @@ from pathlib import Path
 
 from fastapi import APIRouter, HTTPException
 from fastapi.responses import FileResponse, Response
-from pydantic import ValidationError
+from pydantic import Field, ValidationError
 
 from . import audio
 from .arrangement import Arrangement, arrange
-from .ensemble import EnsembleScore, from_aria, uid
+from .ensemble import EnsembleScore, Record, from_aria, uid
 from .music import Project
 from .profiles import orchestra_desks
 
@@ -195,3 +195,21 @@ def performance_plan(score: EnsembleScore):
     from .audition import plan
 
     return plan(score)
+
+
+class Evidence(Record):
+    score: EnsembleScore
+    index: int = Field(ge=0)
+    count: int = Field(ge=1, le=8)
+
+
+@router.post("/evidence")
+def inspect_phrase(payload: Evidence):
+    from .phrase_evidence import evidence
+
+    p, i, count = payload.score, payload.index, payload.count
+    if not p.audio or i + count > len(p.bars):
+        raise HTTPException(422, "Choose recorded bars within the current score.")
+    if sum(len(b.notes) for b in p.bars[i : i + count]) > 2048:
+        raise HTTPException(422, "Check up to 2,048 notes at a time.")
+    return evidence(p, directory(p.id), i, count)

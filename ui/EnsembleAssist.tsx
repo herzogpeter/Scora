@@ -4,6 +4,7 @@ import { json, send } from './model'
 import { lengthOf, type EnsembleNote, type EnsembleScore, type Track } from './ensembleTypes'
 import type { EnsembleContext } from './Ensemble'
 import { pitchName } from './EnsembleSheet'
+import { PhraseAssist } from './PhraseAssist'
 import './ensembleAssist.css'
 
 type Suggestion = Pick<EnsembleNote, 'id' | 'pitch' | 'track' | 'start' | 'duration'> & { reason: string }
@@ -308,6 +309,7 @@ export function EnsembleAssist({ ctx }: { ctx: EnsembleContext }) {
           )}
         </>
       )}
+      {score.audio && <PhraseAssist ctx={ctx} />}
     </div>
   )
 }

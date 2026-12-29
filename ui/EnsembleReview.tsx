@@ -1,3 +1,4 @@
+import { AcousticReview } from './AcousticReview'
 import { useEffect, useState } from 'react'
 import { Check, FileUp, X } from 'lucide-react'
 import { json, send } from './model'
@@ -145,6 +146,7 @@ export function EnsembleReview({ ctx }: { ctx: EnsembleContext }) {
           )
         })}
       </div>
+      <AcousticReview ctx={ctx} />
       <details>
         <summary>How scores work</summary>
         <p>
