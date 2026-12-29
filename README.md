@@ -180,3 +180,7 @@ Choose the mix for the common timeline. Enable **Use separate recordings for eve
 ### Testing the ensemble workflow
 
 Run `npm run test:ui` for the Baroque workflow and the ensemble editor, synthesis, private sample mapping, staff selection, exports, undo and recording comparisons. Run `.venv/bin/python -m pytest -q tests analysis/accuracy` for backend and benchmark tests. The [benchmark guide](analysis/accuracy/genres/README.md) explains the reference material, eight release snapshots and remaining sources of error. A real performance needs an independent reference for an accuracy claim.
+
+## From a single mix to a score
+
+1. **Check accuracy independently** · The [ensemble validation guide](analysis/accuracy/ENSEMBLE_CORPUS.md) explains how to freeze performance-specific references and test local recordings. Keep individual recordings and reference scores out of automatic inference. The [release benchmarks](analysis/accuracy/mixes/README.md) report controlled tests separately from the Baroque study. These tests include an independent stereo generator, a mono fold-down, a second instrument bank, timing estimated from the waveform and a labeled-track control. No concert recording is included.
