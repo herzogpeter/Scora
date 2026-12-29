@@ -74,7 +74,7 @@ def analyze(pid, tmp, opts):
         update(2, "Reading audio")
         y, stereo = pcm(folder)
         update(5, "Locating measures")
-        p = recognition.decode(y, **opts, stereo=stereo, progress=update)
+        p = recognition.decode(y, **opts, folder=folder, stereo=stereo, progress=update)
         if not any(b.notes for b in p.bars):
             raise ValueError("No events detected. Check the instrument and first beat.")
         update(95, "Rendering spectrogram")

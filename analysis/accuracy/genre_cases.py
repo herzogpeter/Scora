@@ -144,6 +144,60 @@ def _romantic():
     )
 
 
+def _band(staves, lead, backing, bass, pitches):
+    """Prescribe kit events separately from pitched attacks, then superimpose them."""
+    parts = staves.split()
+    hi, mid, lo = pitches
+    colors = {
+        "lead": "vowel",
+        "reed": "reed",
+        "synth": "pulse",
+        "pad": "pad",
+        "gtr": "pluck",
+        "eg": "drive",
+        "keys": "struck",
+        "bass": "pluck",
+        "db": "pluck",
+        "sub": "sub",
+        "vn1": "bowed",
+    }
+
+    def tone(staff, pitch, t, d):
+        return Pulse(staff, pitch, t, d, colors[staff])
+
+    def hit(key, t):
+        return Pulse("kit", key, t, 0.25, "drum")
+
+    cases = {}
+    if "kit" in parts:
+        for name, key in (("kick", 36), ("snare", 38), ("closed hat", 42)):
+            cases[name] = [hit(key, t) for t in (0.5, 1.25, 3)]
+        cases["simultaneous kit"] = [
+            hit(key, t) for t, key in [(0, 36), (0, 42), (1, 38), (1, 42), (2.5, 36), (3, 38)]
+        ]
+    cases["bass register"] = [tone(bass, lo, t, d) for t, d in [(0, 1.5), (1.75, 0.5), (3, 0.75)]]
+    cases["riff repetitions"] = [
+        tone(backing, mid + delta, t + step, 0.5)
+        for t in (0.25, 2.25)
+        for step, delta in ((0, 0), (0.75, 5))
+    ]
+    # A 3:1 pair is representable on the same sixteenth grid used in all probes.
+    cases["3 to 1 swing"] = [
+        tone(lead, hi, t + step, d) for t in (0, 1, 2) for step, d in ((0, 0.75), (0.75, 0.25))
+    ]
+    cases["syncopation"] = [tone(backing, mid, t, 0.75) for t in (0.5, 1.75, 2.75)]
+    cases["mixed onsets"] = [
+        tone(bass, lo, 0, 3),
+        tone(backing, mid, 0.25, 2.25),
+        tone(lead, hi, 0.75, 2.5),
+    ]
+    if "keys" in parts and backing != "keys":
+        cases["mixed onsets"].extend([tone("keys", p, 1, 1.5) for p in (58, 65)])
+    if "kit" in parts:
+        cases["mixed onsets"].extend([hit(36, 0), hit(38, 1), hit(42, 1.75), hit(36, 2.5)])
+    return Probe(6, tuple(parts), cases)
+
+
 PROBES = {
     "solo": _solo(),
     "piano": _piano(),
@@ -151,12 +205,30 @@ PROBES = {
     "satb": _quartet(),
     "renaissance": _quartet(staggered=True),
     "romantic": _romantic(),
+    "pop": _band("lead keys gtr bass kit", "lead", "gtr", "bass", (72, 55, 38)),
+    "rock": _band("lead eg bass kit", "lead", "eg", "bass", (67, 52, 33)),
+    "jazz": _band("reed keys db kit", "reed", "keys", "db", (69, 60, 41)),
+    "electronic": _band("synth pad sub kit", "synth", "pad", "sub", (79, 64, 32)),
+    "folk": _band("lead vn1 gtr", "lead", "vn1", "gtr", (74, 62, 45)),
 }
+
+
+def _drum(key, t):
+    """Synthetic 125 ms drum test bursts. Label the entire burst as one grid cell."""
+    if key == 36:
+        # Exponential pitch drop toward 49 Hz.
+        return 1.7 * np.exp(-19 * t) * np.sin(2 * np.pi * (49 * t + 2.2 * (1 - np.exp(-55 * t))))
+    noise = np.random.default_rng(key).standard_normal(len(t))
+    if key == 38:
+        return np.exp(-24 * t) * (0.72 * noise + np.sin(2 * np.pi * 186 * t))
+    return 0.6 * (noise - np.roll(noise, 1)) * np.exp(-40 * t)
 
 
 def signal(pulse, size):
     """Isolated sinusoidal partials with a specified attack and release."""
     t = np.arange(size) / SR
+    if pulse.shape == "drum":
+        return _drum(pulse.pitch, t)
     hz = 440 * 2 ** ((pulse.pitch - 69) / 12)
     phase = 2 * np.pi * hz * t
     if pulse.shape == "vibrato":
@@ -173,6 +245,10 @@ def signal(pulse, size):
     env *= np.minimum(1, (size / SR - t) / 0.032)
     if struck:
         env *= np.exp(-1.6 * t)
+    if pulse.shape in {"pluck", "drive"}:
+        env = np.minimum(1, t / 0.004) * np.minimum(1, (size / SR - t) / 0.025) * np.exp(-3 * t)
+    if pulse.shape == "pad":
+        env *= np.minimum(1, t / 0.09)
     components = np.zeros(size)
     for k in range(1, 10):
         if hz * k >= SR / 2:
@@ -180,6 +256,10 @@ def signal(pulse, size):
         amp = k ** (-1.15 if struck else -1.45)
         if pulse.shape == "bowed":
             amp = k**-0.92
+        if pulse.shape in {"pulse", "reed"}:
+            amp = (1 if k % 2 else 0.32 if pulse.shape == "reed" else 0) / k
+        if pulse.shape == "sub" and k > 1:
+            amp *= 0.15
         if pulse.shape == "vowel":
             amp *= (
                 1
@@ -187,6 +267,8 @@ def signal(pulse, size):
                 + 2 * np.exp(-(((hz * k - 2650) / 350) ** 2))
             )
         components += np.sin(phase * k + k * 0.13) * amp
+    if pulse.shape == "drive":
+        components = np.tanh(2 * components)
     return env * components
 
 

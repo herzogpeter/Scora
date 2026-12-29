@@ -16,6 +16,8 @@ from .music import Project
 
 router = APIRouter(prefix="/api/ensemble")
 lock = threading.Lock()
+AUDIO = ("audio.wav", "drums.wav", "bass.wav", "other.wav", "vocals.wav")
+MEDIA = (*AUDIO, "spectrum.png", "peaks.json")
 
 
 def root():
@@ -44,7 +46,7 @@ def create(p, source=None):
     folder.mkdir(parents=True)
     try:
         if source and (source / "audio.wav").is_file():
-            for name in ("audio.wav", "spectrum.png", "peaks.json", "features.npz"):
+            for name in MEDIA:
                 if (source / name).is_file():
                     shutil.copyfile(source / name, folder / name)
             p.audio = True
@@ -103,9 +105,15 @@ def update(pid: str, p: EnsembleScore):
         return p
 
 
+@router.get("/sources/{pid}")
+def sources(pid: str):
+    folder = directory(pid)
+    return [name for name in AUDIO if (folder / name).is_file()]
+
+
 @router.get("/media/{pid}/{name}")
 def media(pid: str, name: str):
-    if name not in {"audio.wav", "spectrum.png", "peaks.json"}:
+    if name not in MEDIA:
         raise HTTPException(404)
     file = directory(pid) / name
     if not file.is_file():

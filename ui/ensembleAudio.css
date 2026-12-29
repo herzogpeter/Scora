@@ -85,3 +85,22 @@
   font: 12px var(--mono);
   height: 28px;
 }
+.ens .ens-audio-row .ens-source,
+.ens .ens-audio-row .ens-pitches {
+  font:
+    12px 'Inter Variable',
+    sans-serif;
+  width: 98px;
+}
+.ens .ens-audio-row .ens-source {
+  width: 89px;
+}
+@media (max-width: 920px) {
+  .ens .ens-audio-row {
+    gap: 4px;
+    padding-inline: 10px;
+  }
+  .ens .ens-audio-row .ens-quiet {
+    padding-inline: 4px;
+  }
+}

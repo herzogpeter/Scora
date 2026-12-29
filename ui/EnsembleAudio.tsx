@@ -4,6 +4,15 @@ import type { EnsembleContext } from './Ensemble'
 import { lengthOf, type Measure } from './ensembleTypes'
 import { clamp, colors, json, position, time } from './model'
 
+const labels: Record<string, string> = {
+  'audio.wav': 'Mix',
+  'bass.wav': 'Bass',
+  'drums.wav': 'Drums',
+  'other.wav': 'Other',
+  'vocals.wav': 'Vocals',
+  'voice.wav': 'Voice',
+  'ensemble.wav': 'Ensemble',
+}
 function warp(bar: Measure, t: number, inverse = false) {
   const whole = Math.floor(t),
     f = t - whole,
@@ -20,13 +29,30 @@ export function EnsembleAudio({ ctx }: { ctx: EnsembleContext }) {
   const media = 'ensemble/media/' + score.id + '/'
   const src = '/api/' + media
   const player = useRef<HTMLAudioElement>(null)
+  const [sources, list] = useState(['audio.wav'])
+  const [source, setSource] = useState('audio.wav')
+  const switching = useRef<{ name: string; at: number; resume: boolean } | null>(null)
+  const [waiting, wait] = useState(false)
+  function switchSource(name: string) {
+    const p = player.current
+    if (!p || name === source) return
+    switching.current = {
+      name,
+      at: switching.current?.at ?? (p.readyState ? p.currentTime : seconds),
+      resume: switching.current?.resume ?? !p.paused,
+    }
+    wait(true)
+    p.pause()
+    play(false)
+    setSource(name)
+  }
   const [seconds, current] = useState(bar.start)
   const [duration, total] = useState(bars.at(-1)!.end)
   const [playing, play] = useState(false),
     [loop, repeat] = useState(false),
     [open, expand] = useState(true)
   const [span, zoom] = useState(10)
-  const [overlay, trace] = useState(true)
+  const [overlay, trace] = useState<'all' | 'staff' | 'off'>('all')
   const [peaks, draw] = useState<number[]>([])
   const [rate, speed] = useState(1)
   const following = useRef(-1)
@@ -61,7 +87,8 @@ export function EnsembleAudio({ ctx }: { ctx: EnsembleContext }) {
   }
   function seek(t: number) {
     const v = clamp(t, 0, duration)
-    if (player.current) player.current.currentTime = v
+    if (switching.current) switching.current.at = v
+    else if (player.current) player.current.currentTime = v
     follow(v)
   }
   function toggle() {
@@ -78,36 +105,45 @@ export function EnsembleAudio({ ctx }: { ctx: EnsembleContext }) {
     })
   }
   useEffect(() => {
-    const p = player.current!
     const ctrl = new AbortController()
+    json<string[]>('ensemble/sources/' + score.id, { signal: ctrl.signal })
+      .then((data) => {
+        if (!ctrl.signal.aborted) list(data.filter((name) => Object.hasOwn(labels, name)))
+      })
+      .catch(() => {})
     json<number[]>(media + 'peaks.json', { signal: ctrl.signal })
       .then(draw)
       .catch(() => draw([]))
     function interrupt(e: Event) {
       interrupted.current = (e as CustomEvent).detail === 'score'
       if (interrupted.current) {
-        p.pause()
+        if (switching.current) switching.current.resume = false
+        player.current?.pause()
         latest.current.playhead?.(null)
       }
     }
     window.addEventListener('scora-play', interrupt)
     return () => {
       ctrl.abort()
-      p.pause()
+      player.current?.pause()
       window.removeEventListener('scora-play', interrupt)
     }
   }, [media])
   useEffect(() => {
     const p = player.current!
-    if (following.current !== index && p.readyState > 0) p.currentTime = bar.start
+    if (following.current !== index) {
+      if (switching.current) switching.current.at = bar.start
+      else if (p.readyState > 0) p.currentTime = bar.start
+    }
     following.current = -1
-    mark(p.readyState > 0 ? p.currentTime : bar.start)
+    mark(switching.current?.at ?? (p.readyState > 0 ? p.currentTime : bar.start))
   }, [index])
   useEffect(() => {
     if (!playing) return
     const p = player.current!
     let id = 0
     function animate() {
+      if (p !== player.current || switching.current) return
       const c = latest.current,
         b = c.score.bars[c.index]
       if (loop && p.currentTime >= Math.min(b.end, p.duration) - 0.006) p.currentTime = b.start
@@ -156,9 +192,13 @@ export function EnsembleAudio({ ctx }: { ctx: EnsembleContext }) {
             <text x={x(b.start) + 5} y={15} fill="#fdf7ff" fontSize="12">
               {i + 1}
             </text>
-            {overlay &&
+            {overlay !== 'off' &&
               b.notes.map((n) => {
-                if (score.tracks[ids.get(n.track)!].family === 'drums') return null
+                if (
+                  (overlay === 'staff' && n.track !== track.id) ||
+                  score.tracks[ids.get(n.track)!].family === 'drums'
+                )
+                  return null
                 const at = (t: number) => x(b.start + (warp(b, t) * (b.end - b.start)) / lengthOf(b.meter))
                 const y = (96 - n.pitch - n.cents / 100) * 2.5
                 return (
@@ -189,24 +229,70 @@ export function EnsembleAudio({ ctx }: { ctx: EnsembleContext }) {
       <audio
         preload="auto"
         ref={player}
-        src={src + 'audio.wav'}
+        key={source}
+        src={src + source}
         onLoadedMetadata={(e) => {
-          total(e.currentTarget.duration)
-          e.currentTarget.currentTime = bar.start
-          mark(bar.start)
+          const p = e.currentTarget,
+            pending = switching.current
+          if (p !== player.current || (pending && pending.name !== source)) return
+          switching.current = null
+          wait(false)
+          total(p.duration)
+          p.playbackRate = rate
+          p.currentTime = Math.min(pending?.at ?? bar.start, p.duration)
+          mark(p.currentTime)
+          if (pending?.resume && !interrupted.current)
+            void p.play().catch((e) => {
+              if (p === player.current && e.name !== 'AbortError')
+                warn('Press Play to resume the selected stem.')
+            })
         }}
-        onPlay={() => play(true)}
-        onPause={() => play(false)}
+        onPlay={(e) => {
+          if (e.currentTarget === player.current) play(true)
+        }}
+        onPause={(e) => {
+          if (e.currentTarget === player.current) play(false)
+        }}
         onEnded={() => {
           if (loop && player.current) {
             seek(bar.start)
             void player.current.play().catch(() => play(false))
           }
         }}
-        onError={() => warn('The original recording could not be opened.')}
+        onError={(e) => {
+          if (e.currentTarget !== player.current) return
+          if (source !== 'audio.wav') {
+            switchSource('audio.wav')
+            warn('That stem could not be opened. Switching back to the mix.')
+          } else {
+            switching.current = null
+            wait(false)
+            warn('The original recording could not be opened.')
+          }
+        }}
       />
       <div className="ens-audio-row">
-        <button className="icon" aria-label={playing ? 'Pause recording' : 'Play recording'} onClick={toggle}>
+        {sources.length > 1 && (
+          <select
+            className="ens-source"
+            aria-label="Recording source"
+            title="Solo an estimated stem. The waveform and spectrum show the full mix."
+            value={source}
+            onChange={(e) => switchSource(e.target.value)}
+          >
+            {sources.map((name) => (
+              <option key={name} value={name}>
+                {labels[name]}
+              </option>
+            ))}
+          </select>
+        )}
+        <button
+          className="icon"
+          disabled={waiting}
+          aria-label={playing ? 'Pause recording' : 'Play recording'}
+          onClick={toggle}
+        >
           {playing ? <Pause /> : <Play />}
         </button>
         <button
@@ -249,9 +335,16 @@ export function EnsembleAudio({ ctx }: { ctx: EnsembleContext }) {
             </option>
           ))}
         </select>
-        <button className="ens-quiet" aria-pressed={overlay} onClick={() => trace(!overlay)}>
-          Pitches
-        </button>
+        <select
+          className="ens-pitches"
+          aria-label="Pitch overlay"
+          value={overlay}
+          onChange={(e) => trace(e.target.value as typeof overlay)}
+        >
+          <option value="all">All pitches</option>
+          <option value="staff">This staff</option>
+          <option value="off">No overlay</option>
+        </select>
         <button
           className="icon"
           aria-label="Zoom out recording"
@@ -281,6 +374,11 @@ export function EnsembleAudio({ ctx }: { ctx: EnsembleContext }) {
           onPointerDown={(e) => seek(left + position(e.clientX, e.currentTarget) * width)}
         >
           {chart}
+          {source !== 'audio.wav' && (
+            <text textAnchor="end" x={990} y={144} fill="#fff" fontSize="11">
+              Full mix · Listening to {labels[source]}
+            </text>
+          )}
           <path d={'M' + (1000 * (seconds - left)) / width + ' 0v150'} stroke="white" strokeWidth={1.3} />
         </svg>
       )}

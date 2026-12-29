@@ -10,8 +10,9 @@ from .ensemble import EnsembleNote, EnsembleScore, Measure
 from .profiles import tracks
 
 LINES = ["chamber", "satb", "renaissance", "romantic"]
-PROFILES = ["piano", "solo", *LINES]
-SPLIT = []
+BAND = ["pop", "rock", "jazz", "folk", "electronic"]
+PROFILES = ["piano", "solo", *LINES, *BAND]
+SPLIT = BAND
 
 
 def _bars(y, template, first, align):
@@ -76,9 +77,17 @@ def write_events(bars, hits, division):
             a = endpoint
 
 
-def recognize(y, profile, tuning, progress, stereo, split):
+def recognize(y, profile, tuning, progress, stereo, split, folder):
     from .keyboard import detect
 
+    if profile in BAND:
+        from . import band, stems
+
+        separated = stems.isolate(y, stereo, progress) if split else None
+        if folder and separated:
+            for name, data in separated.items():
+                audio.save_wav(folder / (name + ".wav"), data)
+        return band.detect(y, tuning, profile, stereo, separated, progress)
     frames = audio.predict(y, tuning, progress, 8, 75)
     progress(76, "Tracking attacks and assigning staves")
     if profile in LINES:
@@ -100,6 +109,7 @@ def decode(
     first=0,
     title="Recording",
     align=False,
+    folder=None,
     stereo=None,
     split=False,
     progress=lambda *_: None,
@@ -109,9 +119,17 @@ def decode(
     bpm = bpm or audio.estimate_bpm(y)
     template = Measure(meter=meter, bpm=bpm, key=key)
     bars = _bars(y, template, first, align)
-    hits = recognize(y, profile, tuning, progress, stereo, split)
+    hits = recognize(y, profile, tuning, progress, stereo, split, folder)
     progress(90, "Writing measures and ties")
     write_events(bars, hits, subdivision)
+    if profile in BAND:
+        from .ensemble_harmony import infer
+        from .frets import positions
+
+        parts = tracks(profile)
+        positions(bars, parts)
+        for b in bars:
+            b.chords = infer(b, parts)
     return EnsembleScore.model_validate(
         dict(
             title=title,

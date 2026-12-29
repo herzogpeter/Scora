@@ -12,7 +12,19 @@ from server.profiles import tracks
 
 @pytest.mark.parametrize(
     "name,count",
-    [("solo", 11), ("piano", 22), ("chamber", 26), ("satb", 26), ("renaissance", 30), ("romantic", 21)],
+    [
+        ("solo", 11),
+        ("piano", 22),
+        ("chamber", 26),
+        ("satb", 26),
+        ("renaissance", 30),
+        ("romantic", 21),
+        ("pop", 40),
+        ("rock", 38),
+        ("jazz", 38),
+        ("electronic", 38),
+        ("folk", 19),
+    ],
 )
 def test_fixture_independent_and_reproducible(name, count):
     probe = cases.PROBES[name]
@@ -38,6 +50,21 @@ def test_doubling_keeps_independent_labels(name):
     assert len({item[2] for item in chord}) == len(chord) - 1
     assert len(set(chord)) == len(chord)
     assert probe.staves == tuple(t.id for t in tracks(name))
+
+
+@pytest.mark.parametrize("name", ["pop", "rock", "jazz", "electronic", "folk"])
+def test_band_role_clock_and_isolated_kit(name):
+    probe = cases.PROBES[name]
+    assert probe.staves == tuple(t.id for t in tracks(name))
+    assert {p.staff for p in probe.cases["mixed onsets"]} == set(probe.staves)
+    swing = probe.cases["3 to 1 swing"]
+    assert [p.duration for p in swing] == [0.75, 0.25] * 3
+    if name == "folk":
+        assert all(p.staff != "kit" for events in probe.cases.values() for p in events)
+        return
+    for key, number in (("kick", 36), ("snare", 38), ("closed hat", 42)):
+        assert [(p.staff, p.pitch, p.duration) for p in probe.cases[key]] == [("kit", number, 0.25)] * 3
+    assert {p.pitch for p in probe.cases["simultaneous kit"]} == {36, 38, 42}
 
 
 def test_per_profile_scoring_accounts_for_unmatched_notes():
@@ -69,8 +96,20 @@ def test_per_profile_scoring_accounts_for_unmatched_notes():
 
 
 def test_profile_probes_run_production_decoder():
-    result = cases.run(5)
-    assert set(result) == {"solo", "piano", "chamber", "satb", "renaissance", "romantic"}
+    result = cases.run(6)
+    assert set(result) == {
+        "solo",
+        "piano",
+        "chamber",
+        "satb",
+        "renaissance",
+        "romantic",
+        "pop",
+        "rock",
+        "jazz",
+        "electronic",
+        "folk",
+    }
     json.dumps(result, allow_nan=False)
     for name, values in result.items():
         exact = values["exact"]
