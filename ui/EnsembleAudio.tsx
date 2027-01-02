@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Pause, Play, Repeat, Minus, Plus, ChevronUp, ChevronDown } from 'lucide-react'
 import type { EnsembleContext } from './Ensemble'
 import { lengthOf } from './ensembleTypes'
-import { pulses } from './passageTiming'
+import { barAt, pulses } from './passageTiming'
 import { warp } from './ensembleTiming'
 import { clamp, colors, json, position, time } from './model'
 
@@ -65,7 +65,8 @@ export function EnsembleAudio({ ctx }: { ctx: EnsembleContext }) {
   const [duration, total] = useState(bars.at(-1)!.end)
   const [playing, play] = useState(false),
     [loop, repeat] = useState(false),
-    [open, expand] = useState(true)
+    [open, expand] = useState(false)
+  const selection = ctx.passage
   const [span, zoom] = useState(10)
   const [overlay, trace] = useState<'all' | 'staff' | 'off'>('all')
   const [peaks, draw] = useState<number[]>([])
@@ -189,6 +190,7 @@ export function EnsembleAudio({ ctx }: { ctx: EnsembleContext }) {
     [peaks]
   )
   const chart = useMemo(() => {
+    if (!open) return null
     const x = (s: number) => ((s - left) * 1000) / width
     const ids = new Map(score.tracks.map((t, i) => [t.id, i]))
     const view = bars.flatMap((b, i) => (b.start < left + width && b.end > left ? [{ b, i }] : []))
@@ -252,7 +254,7 @@ export function EnsembleAudio({ ctx }: { ctx: EnsembleContext }) {
         ))}
       </>
     )
-  }, [score, track.id, left, width, duration, overlay])
+  }, [open, score, track.id, left, width, duration, overlay])
   return (
     <div className="ens-audio">
       <audio
@@ -354,12 +356,36 @@ export function EnsembleAudio({ ctx }: { ctx: EnsembleContext }) {
         </small>
         <div className="ens-wave">
           <svg viewBox="0 0 1000 32" preserveAspectRatio="none">
+            {selection && (
+              <rect
+                data-selection="true"
+                x={(1000 * bars[selection.index].start) / duration}
+                y={0}
+                height={32}
+                width={
+                  (1000 * (bars[selection.index + selection.count - 1].end - bars[selection.index].start)) /
+                  duration
+                }
+                fill="#aa8cff50"
+                stroke="#c2afff"
+                strokeWidth={2}
+              />
+            )}
             <path d={points} stroke="#877bb5" strokeWidth="1" />
             <path d={'M' + (1000 * seconds) / duration + ' 0v32'} stroke="white" strokeWidth={3} />
           </svg>
           <input
             type="range"
             aria-label="Recording position"
+            title="Seek in recording · Shift-click to select from the current bar"
+            onPointerDown={(e) => {
+              if (e.shiftKey && ctx.fix && !selection) {
+                e.preventDefault()
+                const end = barAt(score, position(e.clientX, e.currentTarget) * duration)
+                if (Math.abs(end - index) > 7) return warn('Choose up to eight consecutive bars.')
+                ctx.fix({ index: Math.min(index, end), count: 1 + Math.abs(end - index), action: 'review' })
+              }
+            }}
             min={0}
             max={duration}
             step="0.01"
@@ -381,32 +407,36 @@ export function EnsembleAudio({ ctx }: { ctx: EnsembleContext }) {
             </option>
           ))}
         </select>
-        <select
-          className="ens-pitches"
-          aria-label="Pitch overlay"
-          value={overlay}
-          onChange={(e) => trace(e.target.value as typeof overlay)}
-        >
-          <option value="all">All pitches</option>
-          <option value="staff">This staff</option>
-          <option value="off">No overlay</option>
-        </select>
-        <button
-          className="icon"
-          aria-label="Zoom out recording"
-          disabled={span >= duration}
-          onClick={() => zoom(Math.min(duration, span * 2))}
-        >
-          <Minus />
-        </button>
-        <button
-          className="icon"
-          aria-label="Zoom in recording"
-          disabled={width <= 0.5}
-          onClick={() => zoom(Math.max(0.5, width / 2))}
-        >
-          <Plus />
-        </button>
+        {open && (
+          <>
+            <select
+              className="ens-pitches"
+              aria-label="Pitch overlay"
+              value={overlay}
+              onChange={(e) => trace(e.target.value as typeof overlay)}
+            >
+              <option value="all">All pitches</option>
+              <option value="staff">This staff</option>
+              <option value="off">No overlay</option>
+            </select>
+            <button
+              className="icon"
+              aria-label="Zoom out recording"
+              disabled={span >= duration}
+              onClick={() => zoom(Math.min(duration, span * 2))}
+            >
+              <Minus />
+            </button>
+            <button
+              className="icon"
+              aria-label="Zoom in recording"
+              disabled={width <= 0.5}
+              onClick={() => zoom(Math.max(0.5, width / 2))}
+            >
+              <Plus />
+            </button>
+          </>
+        )}
         <button className="ens-quiet" aria-expanded={open} onClick={() => expand(!open)}>
           Spectrogram {open ? <ChevronUp /> : <ChevronDown />}
         </button>

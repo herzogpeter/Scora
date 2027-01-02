@@ -6,7 +6,6 @@ import type { EnsembleContext } from './Ensemble'
 import { pitchName } from './EnsembleSheet'
 import { Revisit } from './AstraDesk'
 import { LocalRevision } from './LocalRevision'
-import { PhraseAssist } from './PhraseAssist'
 import './ensembleAssist.css'
 
 type Suggestion = Pick<EnsembleNote, 'id' | 'pitch' | 'track' | 'start' | 'duration'> & { reason: string }
@@ -19,7 +18,9 @@ function targets(score: EnsembleScore) {
   const rank = new Map(score.tracks.filter(pitched).map((t, i) => [t.id, i]))
   return score.bars.flatMap((bar, b) =>
     bar.notes
-      .filter((n) => rank.has(n.track) && !n.locked && n.confidence != null && n.confidence < 0.65)
+      .filter(
+        (n) => !bar.protected && rank.has(n.track) && !n.locked && n.confidence != null && n.confidence < 0.65
+      )
       .sort((a, z) => a.start - z.start || rank.get(a.track)! - rank.get(z.track)! || a.pitch - z.pitch)
       .map((note) => ({ note, b }))
   )
@@ -313,7 +314,11 @@ export function EnsembleAssist({ ctx }: { ctx: EnsembleContext }) {
           )}
         </>
       )}
-      {score.audio && <PhraseAssist ctx={ctx} />}
+      {score.audio && ctx.fix && (
+        <button className="outlined" onClick={() => ctx.fix?.({ index, count: 1, action: 'review' })}>
+          Phrase review
+        </button>
+      )}
     </div>
   )
 }

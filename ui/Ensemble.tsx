@@ -1,6 +1,28 @@
 import { flushSync } from 'react-dom'
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react'
-import { ChevronLeft, ChevronRight, Undo2, Redo2, Plus, X, ArrowLeft, Trash2, Save } from 'lucide-react'
+import {
+  lazy,
+  Suspense,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+  type RefObject,
+} from 'react'
+import {
+  ChevronLeft,
+  ChevronRight,
+  Undo2,
+  Redo2,
+  Plus,
+  X,
+  ArrowLeft,
+  Trash2,
+  Save,
+  WandSparkles,
+  ShieldCheck,
+} from 'lucide-react'
 import { colors, clamp, request, send } from './model'
 import { lengthOf, type EnsembleScore, type EnsembleNote, type Track, type Measure } from './ensembleTypes'
 import { EnsembleSheet, pitchName } from './EnsembleSheet'
@@ -13,8 +35,15 @@ import { DraftDesk } from './DraftDesk'
 import { EnsembleAssist } from './EnsembleAssist'
 import { barAt } from './passageTiming'
 import { EnsembleRhythm } from './EnsembleRhythm'
+import './phraseAssist.css'
+import type { Selection, Overlay } from './phraseChanges'
+
+const PassageMenu = lazy(() => import('./PhraseAssist').then((m) => ({ default: m.PassageMenu })))
+const PhraseAssist = lazy(() => import('./PhraseAssist').then((m) => ({ default: m.PhraseAssist })))
 
 export type EnsembleContext = {
+  fix?: (range: Selection) => void
+  passage?: Selection
   score: EnsembleScore
   index: number
   revision: number
@@ -162,6 +191,16 @@ export function Ensemble({ initial, onExit, onSave, toolbar, belowToolbar, revie
   const [error, warn] = useState(''),
     [busy, setBusy] = useState(false),
     [highlight, highlightLow] = useState(true)
+  const [work, edit] = useState<Selection>()
+  const [menu, point] = useState<{ x: number; y: number }>()
+  const [overlay, preview] = useState<Overlay>()
+  const launcher = useRef<HTMLButtonElement>(null)
+  const [notice, notify] = useState('')
+  useEffect(() => {
+    if (!notice) return
+    const timer = setTimeout(() => notify(''), 5000)
+    return () => clearTimeout(timer)
+  }, [notice])
   const index = clamp(cursor, 0, score.bars.length - 1),
     bar = score.bars[index],
     length = lengthOf(bar.meter)
@@ -187,6 +226,8 @@ export function Ensemble({ initial, onExit, onSave, toolbar, belowToolbar, revie
   })
   function update(next: EnsembleScore) {
     if (next === score) return
+    edit(undefined)
+    preview(undefined)
     setPast((items) => [...items.slice(-79), score])
     setFuture([])
     setScore(next)
@@ -200,6 +241,9 @@ export function Ensemble({ initial, onExit, onSave, toolbar, belowToolbar, revie
   function undo(redo = false) {
     const source = redo ? future : past
     if (!source.length) return
+    edit(undefined)
+    preview(undefined)
+    notify('')
     const next = source.at(-1)!
     ;(redo ? setFuture : setPast)(source.slice(0, -1))
     ;(redo ? setPast : setFuture)((stack) => [...stack, score])
@@ -211,7 +255,24 @@ export function Ensemble({ initial, onExit, onSave, toolbar, belowToolbar, revie
     warn('')
   }
   function go(i: number) {
+    if (work && work.action !== 'versions' && (i < work.index || i >= work.index + work.count)) closeFix()
     setCursor(clamp(i, 0, score.bars.length - 1))
+    setSelected('')
+  }
+  function closeFix(message = '') {
+    point(undefined)
+    edit(undefined)
+    preview(undefined)
+    notify(message)
+    requestAnimationFrame(() => launcher.current?.focus({ preventScroll: true }))
+  }
+  function fix(selection: Selection) {
+    window.dispatchEvent(new CustomEvent('scora-play', { detail: 'seek' }))
+    point(undefined)
+    notify('')
+    preview(undefined)
+    edit(selection)
+    setCursor(selection.index)
     setSelected('')
   }
   function select(id: string, n = '') {
@@ -336,6 +397,7 @@ export function Ensemble({ initial, onExit, onSave, toolbar, belowToolbar, revie
     const last = score.bars.at(-1)!
     const next = {
       ...last,
+      protected: undefined,
       notes: [],
       chords: [],
       section: '',
@@ -386,6 +448,8 @@ export function Ensemble({ initial, onExit, onSave, toolbar, belowToolbar, revie
     line.setAttribute('transform', 'translate(' + x + ',0)')
   }
   const ctx = {
+    fix,
+    passage: work?.action === 'versions' ? undefined : work,
     replace,
     revision: saved.revision,
     dirty,
@@ -403,7 +467,12 @@ export function Ensemble({ initial, onExit, onSave, toolbar, belowToolbar, revie
   }
   useEffect(() => {
     function key(e: KeyboardEvent) {
-      if (document.querySelector('.ens-reading-dialog[open]')) return
+      if (e.defaultPrevented || menu || document.querySelector('.ens-reading-dialog[open]')) return
+      if (work && e.key === 'Escape') {
+        e.preventDefault()
+        closeFix()
+        return
+      }
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 's') {
         e.preventDefault()
         flushSync(() => (document.activeElement as HTMLElement)?.blur())
@@ -416,12 +485,16 @@ export function Ensemble({ initial, onExit, onSave, toolbar, belowToolbar, revie
         e.target instanceof HTMLTextAreaElement
       )
         return
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z') {
+      if (score.audio && !work && e.shiftKey && e.key === 'F10') {
+        e.preventDefault()
+        const rect = launcher.current!.getBoundingClientRect()
+        point({ x: rect.left, y: rect.bottom })
+      } else if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z') {
         e.preventDefault()
         undo(e.shiftKey)
       } else if (e.key === 'ArrowLeft') go(index - 1)
       else if (e.key === 'ArrowRight') go(index + 1)
-      else if (e.key === 'Delete' && note) removeNote()
+      else if (!work && e.key === 'Delete' && note) removeNote()
     }
     function protect(e: BeforeUnloadEvent) {
       if (dirty) e.preventDefault()
@@ -574,530 +647,585 @@ export function Ensemble({ initial, onExit, onSave, toolbar, belowToolbar, revie
         </small>
       </div>
       {belowToolbar?.(ctx)}
-      <div className="ens-layout">
-        <div className="ens-page">
+      <div className={'ens-layout' + (work ? ' fixing' : '')}>
+        <div
+          className="ens-page"
+          onContextMenu={(e) => {
+            if (!score.audio || work) return
+            e.preventDefault()
+            point({ x: e.clientX, y: e.clientY })
+          }}
+        >
           <div className="ens-heading">
             <h1>{bar.section || score.title}</h1>
-            <span>
-              Bar {index + 1} · {bar.meter}
-            </span>
+            <div className="fix-tools">
+              {bar.protected && <ShieldCheck size={17} aria-label="Protected bar" />}
+              {!score.audio && bar.protected && !work && (
+                <button className="fix-launch" onClick={() => fix({ index, count: 1, action: 'protect' })}>
+                  Remove protection
+                </button>
+              )}
+              <span>
+                Bar {index + 1} · {bar.meter}
+              </span>
+              {score.audio && !work && (
+                <button
+                  ref={launcher}
+                  className="fix-launch"
+                  title="Fix this bar or choose a passage. Right-click the score for shortcuts."
+                  onClick={() => fix({ index, count: 1, action: 'review' })}
+                >
+                  <WandSparkles /> Fix passage
+                </button>
+              )}
+            </div>
           </div>
           <EnsembleSheet
-            bar={bar}
+            bar={overlay?.score.bars[index] ?? bar}
+            markers={overlay?.markers}
             tracks={score.tracks}
             current={track.id}
             selected={note?.id}
-            select={select}
+            select={work ? (staff) => setPart(staff) : select}
             marker={marker}
             highlight={highlight}
           />
         </div>
-        <div className="ens-aside">
-          <div className="ens-tabs" role="tablist">
-            {['Notes', 'Parts', 'Rhythm', ...(review ? ['Review'] : []), 'Assist'].map((p) => (
-              <button key={p} role="tab" aria-selected={panel === p} onClick={() => setPanel(p)}>
-                {p}
-              </button>
-            ))}
-          </div>
-          <div className="ens-panel" role="tabpanel">
-            {review && (
-              <div hidden={panel !== 'Review'} className="ens-review-holder">
-                {review({
-                  ...ctx,
-                  reviewing: panel === 'Review',
-                  select: (staff, id) => {
-                    setPart(staff)
-                    setSelected(id ?? '')
-                  },
-                })}
-              </div>
-            )}
-            {panel === 'Assist' && (
-              <EnsembleAssist
-                ctx={{
-                  ...ctx,
-                  select: (staff, id) => {
-                    setPart(staff)
-                    setSelected(id ?? '')
-                  },
-                }}
-              />
-            )}
-            {panel === 'Rhythm' && <EnsembleRhythm ctx={ctx} />}
-            {panel === 'Notes' && score.audio && (
-              <DraftDesk
-                ties={ties}
-                ctx={ctx}
-                rhythm={() => setPanel('Rhythm')}
-                closer={() => setPanel('Assist')}
-              />
-            )}
-            {(panel === 'Parts' || panel === 'Notes') && (
-              <>
-                <label>
-                  {note && panel === 'Notes' ? 'Move note to staff' : 'Staff'}
-                  <select
-                    aria-label="Staff"
-                    value={track.id}
-                    onChange={(e) => {
-                      if (note && panel === 'Notes') changeNote({ track: e.target.value })
-                      else {
-                        setPart(e.target.value)
-                        setSelected('')
-                      }
-                    }}
-                  >
-                    {score.tracks.map((t) => (
-                      <option key={t.id} value={t.id}>
-                        {t.name}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                {panel === 'Notes' ? (
-                  <>
-                    <div className="ens-row">
-                      <button className="outlined" onClick={() => addNote()}>
-                        <Plus /> Add note
-                      </button>
-                      <button
-                        className="outlined"
-                        disabled={!note}
-                        onClick={() => addNote(true)}
-                        title="Add a tone at the selected onset"
-                      >
-                        <Plus /> Chord tone
-                      </button>
-                    </div>
-                    {note ? (
-                      <div className="ens-fields" key={note.id}>
-                        <h2>
-                          <i
-                            className="ens-swatch"
-                            style={{ background: colors[score.tracks.indexOf(track) % 4] }}
-                          />
-                          {pitchName(note.pitch)}
-                          {note.confidence != null && (
-                            <small>{Math.round(note.confidence * 100)}% estimate</small>
-                          )}
-                          <button
-                            className="icon end danger"
-                            title="Delete note"
-                            aria-label="Delete note"
-                            onClick={removeNote}
-                          >
-                            <Trash2 />
-                          </button>
-                        </h2>
-                        {chain &&
-                          (chain.at(-1)!.note.tie ? (
-                            <small role="alert">
-                              Unmatched tie. Check the next note before changing this fragment.
-                            </small>
-                          ) : (
-                            <div className="ens-reading">
-                              <label className="ens-check">
-                                <input
-                                  type="checkbox"
-                                  checked={linkTie}
-                                  onChange={(e) => setLinkTie(e.target.checked)}
-                                />
-                                Edit whole tie · {chain.length} fragments
-                              </label>
-                              <small>
-                                {linkTie
-                                  ? 'Pitch, cents, voice and staff changes will update and pin all fragments, including any existing pins.'
-                                  : 'Editing a single fragment can break the tie.'}
-                              </small>
-                            </div>
-                          ))}
-                        <InstrumentEvidence
-                          note={note}
-                          tracks={score.tracks}
-                          move={(track) => changeNote({ track })}
-                        />
-                        {track.family !== 'drums' && score.tracks.length > 1 && (
-                          <label>
-                            Double this note on
-                            <select
-                              value=""
-                              onChange={(e) => {
-                                const target = score.tracks.find((t) => t.id === e.target.value)
-                                if (!target) return
-                                try {
-                                  const { changed, added } = double(score, index, note, target)
-                                  update(changed)
-                                  select(target.id, added.id)
-                                } catch (error) {
-                                  warn((error as Error).message)
-                                }
-                              }}
-                            >
-                              <option value="" disabled>
-                                Choose another staff…
-                              </option>
-                              {score.tracks
-                                .filter((t) => t.id !== track.id && t.family !== 'drums')
-                                .map((t) => (
-                                  <option key={t.id} value={t.id}>
-                                    {t.name}
-                                  </option>
-                                ))}
-                            </select>
-                          </label>
-                        )}
-                        <div className="ens-row thirds">
-                          <Numeric
-                            label="MIDI pitch"
-                            value={note.pitch}
-                            min={0}
-                            max={127}
-                            set={(pitch) => changeNote({ pitch })}
-                          />
-                          <Numeric
-                            label="Cents"
-                            value={note.cents}
-                            min={-100}
-                            max={100}
-                            step={0.5}
-                            set={(cents) => changeNote({ cents })}
-                          />
-                          <Numeric
-                            label="Voice"
-                            value={note.voice}
-                            min={1}
-                            max={128}
-                            set={(voice) => changeNote({ voice })}
-                          />
-                        </div>
-                        <div className="ens-row">
-                          <Numeric
-                            label="Start · quarters"
-                            min={0}
-                            max={length - note.duration}
-                            step={0.25}
-                            value={note.start}
-                            set={(start) => changeNote({ start })}
-                          />
-                          <Numeric
-                            label="Length · quarters"
-                            min={0.001}
-                            max={length - note.start}
-                            step={0.25}
-                            value={note.duration}
-                            set={(duration) => changeNote({ duration })}
-                          />
-                          <Numeric
-                            label="Velocity"
-                            value={note.velocity}
-                            min={1}
-                            max={127}
-                            set={(velocity) => changeNote({ velocity })}
-                          />
-                          <Numeric
-                            label="Onset offset"
-                            value={note.offset}
-                            min={-1}
-                            max={1}
-                            step={0.01}
-                            set={(offset) => changeNote({ offset })}
-                          />
-                        </div>
-                        <div className="ens-row">
-                          <Numeric
-                            label="Tuplet group"
-                            min={0}
-                            max={32}
-                            value={note.tuplet}
-                            set={(tuplet) => changeNote({ tuplet })}
-                          />
-                          <label>
-                            Technique
-                            <input
-                              maxLength={160}
-                              placeholder={track.family === 'piano' ? 'pedal' : 'Legato…'}
-                              title={
-                                track.family === 'piano'
-                                  ? 'Enter “pedal” to sustain both hands for the written length of this note.'
-                                  : undefined
-                              }
-                              value={note.technique}
-                              onChange={(e) => changeNote({ technique: e.target.value })}
+        {menu && (
+          <Suspense fallback={null}>
+            <PassageMenu
+              pos={menu}
+              cancel={() => {
+                point(undefined)
+                launcher.current?.focus()
+              }}
+              choose={(action, focus) => fix({ action, focus, index, count: 1 })}
+            />
+          </Suspense>
+        )}
+        {work ? (
+          <Suspense fallback={<small role="status">Opening passage…</small>}>
+            <PhraseAssist
+              key={work.index + '-' + work.action}
+              ctx={ctx}
+              selection={work}
+              close={closeFix}
+              preview={preview}
+            />
+          </Suspense>
+        ) : (
+          <div className="ens-aside">
+            <div className="ens-tabs" role="tablist">
+              {['Notes', 'Parts', 'Rhythm', ...(review ? ['Review'] : []), 'Assist'].map((p) => (
+                <button key={p} role="tab" aria-selected={panel === p} onClick={() => setPanel(p)}>
+                  {p}
+                </button>
+              ))}
+            </div>
+            <div className="ens-panel" role="tabpanel">
+              {review && (
+                <div hidden={panel !== 'Review'} className="ens-review-holder">
+                  {review({
+                    ...ctx,
+                    reviewing: panel === 'Review',
+                    select: (staff, id) => {
+                      setPart(staff)
+                      setSelected(id ?? '')
+                    },
+                  })}
+                </div>
+              )}
+              {panel === 'Assist' && (
+                <EnsembleAssist
+                  ctx={{
+                    ...ctx,
+                    select: (staff, id) => {
+                      setPart(staff)
+                      setSelected(id ?? '')
+                    },
+                  }}
+                />
+              )}
+              {panel === 'Rhythm' && <EnsembleRhythm ctx={ctx} />}
+              {panel === 'Notes' && score.audio && (
+                <DraftDesk
+                  ties={ties}
+                  ctx={ctx}
+                  rhythm={() => setPanel('Rhythm')}
+                  closer={() => setPanel('Assist')}
+                />
+              )}
+              {(panel === 'Parts' || panel === 'Notes') && (
+                <>
+                  <label>
+                    {note && panel === 'Notes' ? 'Move note to staff' : 'Staff'}
+                    <select
+                      aria-label="Staff"
+                      value={track.id}
+                      onChange={(e) => {
+                        if (note && panel === 'Notes') changeNote({ track: e.target.value })
+                        else {
+                          setPart(e.target.value)
+                          setSelected('')
+                        }
+                      }}
+                    >
+                      {score.tracks.map((t) => (
+                        <option key={t.id} value={t.id}>
+                          {t.name}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  {panel === 'Notes' ? (
+                    <>
+                      <div className="ens-row">
+                        <button className="outlined" onClick={() => addNote()}>
+                          <Plus /> Add note
+                        </button>
+                        <button
+                          className="outlined"
+                          disabled={!note}
+                          onClick={() => addNote(true)}
+                          title="Add a tone at the selected onset"
+                        >
+                          <Plus /> Chord tone
+                        </button>
+                      </div>
+                      {note ? (
+                        <div className="ens-fields" key={note.id}>
+                          <h2>
+                            <i
+                              className="ens-swatch"
+                              style={{ background: colors[score.tracks.indexOf(track) % 4] }}
                             />
-                          </label>
-                        </div>
-                        {track.family === 'piano' && (
-                          <small>
-                            Enter “pedal” in Technique to sustain both hands for this note’s written length.
-                          </small>
-                        )}
-                        <small>
-                          Tuplet size 2–32. Set the actual start and length in quarter units. Use 0 for
-                          regular notes.
-                        </small>
-                        {track.strings.length > 0 && (
-                          <>
-                            <div className="ens-row">
-                              <label>
-                                String
-                                <select
-                                  value={note.string ?? 0}
-                                  onChange={(e) => {
-                                    const target = Number(e.target.value)
-                                    changeNote({
-                                      string: target || null,
-                                      fret: target ? note.pitch - track.strings[target - 1] : null,
-                                    })
-                                  }}
-                                >
-                                  <option value={0}>Automatic</option>
-                                  {track.strings.map((p, i) => (
-                                    <option
-                                      key={i}
-                                      value={i + 1}
-                                      disabled={note.pitch - p < 0 || note.pitch - p > 48}
-                                    >
-                                      {i + 1} · {pitchName(p)}
+                            {pitchName(note.pitch)}
+                            {note.confidence != null && (
+                              <small>{Math.round(note.confidence * 100)}% estimate</small>
+                            )}
+                            <button
+                              className="icon end danger"
+                              title="Delete note"
+                              aria-label="Delete note"
+                              onClick={removeNote}
+                            >
+                              <Trash2 />
+                            </button>
+                          </h2>
+                          {chain &&
+                            (chain.at(-1)!.note.tie ? (
+                              <small role="alert">
+                                Unmatched tie. Check the next note before changing this fragment.
+                              </small>
+                            ) : (
+                              <div className="ens-reading">
+                                <label className="ens-check">
+                                  <input
+                                    type="checkbox"
+                                    checked={linkTie}
+                                    onChange={(e) => setLinkTie(e.target.checked)}
+                                  />
+                                  Edit whole tie · {chain.length} fragments
+                                </label>
+                                <small>
+                                  {linkTie
+                                    ? 'Pitch, cents, voice and staff changes will update and pin all fragments, including any existing pins.'
+                                    : 'Editing a single fragment can break the tie.'}
+                                </small>
+                              </div>
+                            ))}
+                          <InstrumentEvidence
+                            note={note}
+                            tracks={score.tracks}
+                            move={(track) => changeNote({ track })}
+                          />
+                          {track.family !== 'drums' && score.tracks.length > 1 && (
+                            <label>
+                              Double this note on
+                              <select
+                                value=""
+                                onChange={(e) => {
+                                  const target = score.tracks.find((t) => t.id === e.target.value)
+                                  if (!target) return
+                                  try {
+                                    const { changed, added } = double(score, index, note, target)
+                                    update(changed)
+                                    select(target.id, added.id)
+                                  } catch (error) {
+                                    warn((error as Error).message)
+                                  }
+                                }}
+                              >
+                                <option value="" disabled>
+                                  Choose another staff…
+                                </option>
+                                {score.tracks
+                                  .filter((t) => t.id !== track.id && t.family !== 'drums')
+                                  .map((t) => (
+                                    <option key={t.id} value={t.id}>
+                                      {t.name}
                                     </option>
                                   ))}
-                                </select>
-                              </label>
-                              {note.string !== null && (
-                                <Numeric
-                                  label="Fret"
-                                  min={0}
-                                  max={Math.min(48, 127 - track.strings[note.string - 1])}
-                                  value={note.fret ?? 0}
-                                  set={(fret) =>
-                                    changeNote({ fret, pitch: track.strings[note.string! - 1] + fret })
-                                  }
-                                />
-                              )}
-                            </div>
+                              </select>
+                            </label>
+                          )}
+                          <div className="ens-row thirds">
+                            <Numeric
+                              label="MIDI pitch"
+                              value={note.pitch}
+                              min={0}
+                              max={127}
+                              set={(pitch) => changeNote({ pitch })}
+                            />
+                            <Numeric
+                              label="Cents"
+                              value={note.cents}
+                              min={-100}
+                              max={100}
+                              step={0.5}
+                              set={(cents) => changeNote({ cents })}
+                            />
+                            <Numeric
+                              label="Voice"
+                              value={note.voice}
+                              min={1}
+                              max={128}
+                              set={(voice) => changeNote({ voice })}
+                            />
+                          </div>
+                          <div className="ens-row">
+                            <Numeric
+                              label="Start · quarters"
+                              min={0}
+                              max={length - note.duration}
+                              step={0.25}
+                              value={note.start}
+                              set={(start) => changeNote({ start })}
+                            />
+                            <Numeric
+                              label="Length · quarters"
+                              min={0.001}
+                              max={length - note.start}
+                              step={0.25}
+                              value={note.duration}
+                              set={(duration) => changeNote({ duration })}
+                            />
+                            <Numeric
+                              label="Velocity"
+                              value={note.velocity}
+                              min={1}
+                              max={127}
+                              set={(velocity) => changeNote({ velocity })}
+                            />
+                            <Numeric
+                              label="Onset offset"
+                              value={note.offset}
+                              min={-1}
+                              max={1}
+                              step={0.01}
+                              set={(offset) => changeNote({ offset })}
+                            />
+                          </div>
+                          <div className="ens-row">
+                            <Numeric
+                              label="Tuplet group"
+                              min={0}
+                              max={32}
+                              value={note.tuplet}
+                              set={(tuplet) => changeNote({ tuplet })}
+                            />
+                            <label>
+                              Technique
+                              <input
+                                maxLength={160}
+                                placeholder={track.family === 'piano' ? 'pedal' : 'Legato…'}
+                                title={
+                                  track.family === 'piano'
+                                    ? 'Enter “pedal” to sustain both hands for the written length of this note.'
+                                    : undefined
+                                }
+                                value={note.technique}
+                                onChange={(e) => changeNote({ technique: e.target.value })}
+                              />
+                            </label>
+                          </div>
+                          {track.family === 'piano' && (
                             <small>
-                              Choose a playable string before editing the fret. A fret change moves the
-                              sounding pitch.
+                              Enter “pedal” in Technique to sustain both hands for this note’s written length.
                             </small>
-                          </>
-                        )}
-                        <label>
-                          Lyric
-                          <input
-                            maxLength={160}
-                            value={note.lyric}
-                            onChange={(e) => changeNote({ lyric: e.target.value })}
-                          />
-                        </label>
-                        <div className="ens-stack">
-                          <label className="ens-check">
-                            <input
-                              type="checkbox"
-                              checked={note.tie}
-                              onChange={(e) => changeNote({ tie: e.target.checked })}
-                            />
-                            Tie forward
-                          </label>
-                          <label className="ens-check">
-                            <input
-                              type="checkbox"
-                              checked={note.locked}
-                              onChange={(e) => changeNote({ locked: e.target.checked })}
-                            />
-                            Pinned
-                          </label>
-                        </div>
-                      </div>
-                    ) : (
-                      <small>
-                        Select a note in the score or list to edit it. Positions start at zero. Simultaneous
-                        pitches form a chord.
-                      </small>
-                    )}
-                    <hr />
-                    <h3>
-                      Bar {index + 1} · {track.name}
-                    </h3>
-                    <div className="ens-event-list">
-                      {notes.map((n) => (
-                        <button
-                          key={n.id}
-                          className="ens-entry"
-                          aria-pressed={note === n}
-                          onClick={() => select(track.id, n.id)}
-                        >
-                          <strong>{pitchName(n.pitch)}</strong>
-                          <span>{n.lyric}</span>
-                          <small className="end">
-                            {+n.start.toFixed(3)} + {+n.duration.toFixed(3)} · v{n.voice}
+                          )}
+                          <small>
+                            Tuplet size 2–32. Set the actual start and length in quarter units. Use 0 for
+                            regular notes.
                           </small>
+                          {track.strings.length > 0 && (
+                            <>
+                              <div className="ens-row">
+                                <label>
+                                  String
+                                  <select
+                                    value={note.string ?? 0}
+                                    onChange={(e) => {
+                                      const target = Number(e.target.value)
+                                      changeNote({
+                                        string: target || null,
+                                        fret: target ? note.pitch - track.strings[target - 1] : null,
+                                      })
+                                    }}
+                                  >
+                                    <option value={0}>Automatic</option>
+                                    {track.strings.map((p, i) => (
+                                      <option
+                                        key={i}
+                                        value={i + 1}
+                                        disabled={note.pitch - p < 0 || note.pitch - p > 48}
+                                      >
+                                        {i + 1} · {pitchName(p)}
+                                      </option>
+                                    ))}
+                                  </select>
+                                </label>
+                                {note.string !== null && (
+                                  <Numeric
+                                    label="Fret"
+                                    min={0}
+                                    max={Math.min(48, 127 - track.strings[note.string - 1])}
+                                    value={note.fret ?? 0}
+                                    set={(fret) =>
+                                      changeNote({ fret, pitch: track.strings[note.string! - 1] + fret })
+                                    }
+                                  />
+                                )}
+                              </div>
+                              <small>
+                                Choose a playable string before editing the fret. A fret change moves the
+                                sounding pitch.
+                              </small>
+                            </>
+                          )}
+                          <label>
+                            Lyric
+                            <input
+                              maxLength={160}
+                              value={note.lyric}
+                              onChange={(e) => changeNote({ lyric: e.target.value })}
+                            />
+                          </label>
+                          <div className="ens-stack">
+                            <label className="ens-check">
+                              <input
+                                type="checkbox"
+                                checked={note.tie}
+                                onChange={(e) => changeNote({ tie: e.target.checked })}
+                              />
+                              Tie forward
+                            </label>
+                            <label className="ens-check">
+                              <input
+                                type="checkbox"
+                                checked={note.locked}
+                                onChange={(e) => changeNote({ locked: e.target.checked })}
+                              />
+                              Pinned
+                            </label>
+                          </div>
+                        </div>
+                      ) : (
+                        <small>
+                          Select a note in the score or list to edit it. Positions start at zero. Simultaneous
+                          pitches form a chord.
+                        </small>
+                      )}
+                      <hr />
+                      <h3>
+                        Bar {index + 1} · {track.name}
+                      </h3>
+                      <div className="ens-event-list">
+                        {notes.map((n) => (
+                          <button
+                            key={n.id}
+                            className="ens-entry"
+                            aria-pressed={note === n}
+                            onClick={() => select(track.id, n.id)}
+                          >
+                            <strong>{pitchName(n.pitch)}</strong>
+                            <span>{n.lyric}</span>
+                            <small className="end">
+                              {+n.start.toFixed(3)} + {+n.duration.toFixed(3)} · v{n.voice}
+                            </small>
+                          </button>
+                        ))}
+                        {!notes.length && <small>Full-bar rest</small>}
+                      </div>
+                    </>
+                  ) : (
+                    <>
+                      <div className="ens-row">
+                        <button className="outlined" disabled={score.tracks.length >= 64} onClick={addTrack}>
+                          <Plus />
+                          Add staff
                         </button>
-                      ))}
-                      {!notes.length && <small>Full-bar rest</small>}
-                    </div>
-                  </>
-                ) : (
-                  <>
-                    <div className="ens-row">
-                      <button className="outlined" disabled={score.tracks.length >= 64} onClick={addTrack}>
-                        <Plus />
-                        Add staff
-                      </button>
-                      <button
-                        className="outlined danger"
-                        disabled={score.tracks.length <= 1}
-                        title="Remove staff and notes · Undo to restore"
-                        onClick={removeTrack}
-                      >
-                        <Trash2 />
-                        Remove
-                      </button>
-                    </div>
-                    <label>
-                      Instrument name
-                      <input
-                        maxLength={160}
-                        value={track.name}
-                        onChange={(e) => changeTrack({ name: e.target.value })}
-                      />
-                    </label>
-                    <div className="ens-row">
-                      <label>
-                        Family
-                        <select
-                          value={track.family}
-                          onChange={(e) => changeTrack({ family: e.target.value as Track['family'] })}
+                        <button
+                          className="outlined danger"
+                          disabled={score.tracks.length <= 1}
+                          title="Remove staff and notes · Undo to restore"
+                          onClick={removeTrack}
                         >
-                          {[
-                            'voice',
-                            'strings',
-                            'woodwind',
-                            'brass',
-                            'piano',
-                            'guitar',
-                            'bass',
-                            'drums',
-                            'synth',
-                            'other',
-                          ].map((f) => (
-                            <option key={f}>{f}</option>
-                          ))}
-                        </select>
-                      </label>
+                          <Trash2 />
+                          Remove
+                        </button>
+                      </div>
                       <label>
-                        Clef
-                        <select
-                          value={track.clef}
-                          onChange={(e) =>
-                            changeTrack({
-                              clef: e.target.value as Track['clef'],
-                              strings:
-                                e.target.value === 'tab' && !track.strings.length ? tuning : track.strings,
-                            })
-                          }
-                        >
-                          {['treble', 'alto', 'tenor', 'bass', 'percussion', 'tab'].map((c) => (
-                            <option key={c}>{c}</option>
-                          ))}
-                        </select>
+                        Instrument name
+                        <input
+                          maxLength={160}
+                          value={track.name}
+                          onChange={(e) => changeTrack({ name: e.target.value })}
+                        />
                       </label>
-                      <Numeric
-                        label="Low MIDI"
-                        value={track.low}
-                        min={0}
-                        max={track.high}
-                        set={(low) => changeTrack({ low })}
-                      />
-                      <Numeric
-                        label="High MIDI"
-                        value={track.high}
-                        min={track.low}
-                        max={127}
-                        set={(high) => changeTrack({ high })}
-                      />
-                      <Numeric
-                        label="GM program"
-                        value={track.program}
-                        min={0}
-                        max={127}
-                        set={(program) => changeTrack({ program })}
-                      />
-                      <Numeric
-                        label="Transposition"
-                        value={track.transpose}
-                        min={-36}
-                        max={36}
-                        set={(transpose) => changeTrack({ transpose })}
-                      />
-                    </div>
-                    <small>
-                      General MIDI programs start at 0. Transposition is sounding pitch minus written pitch in
-                      semitones.
-                    </small>
-                    <hr />
-                    {(track.clef === 'tab' ||
-                      track.strings.length > 0 ||
-                      track.family === 'guitar' ||
-                      track.family === 'bass') && (
-                      <>
+                      <div className="ens-row">
                         <label>
-                          Open strings · high to low MIDI
-                          <input
-                            key={track.id + '_' + track.strings.join(',')}
-                            defaultValue={track.strings.join(' ')}
-                            placeholder="64 59 55 50 45 40"
-                            onKeyDown={(e) => {
-                              if (e.key === 'Enter') e.currentTarget.blur()
-                            }}
-                            onBlur={(e) => {
-                              const raw = e.target.value.trim()
-                              const strings = raw ? raw.split(/[ ,]+/).map(Number) : []
-                              e.target.value = track.strings.join(' ')
-                              if (
-                                strings.length > 16 ||
-                                (track.clef === 'tab' && !strings.length) ||
-                                strings.some((p) => !Number.isInteger(p) || p < 0 || p > 127)
-                              )
-                                return warn(
-                                  'Use up to 16 open-string MIDI numbers from 0 to 127. Tablature needs at least one.'
+                          Family
+                          <select
+                            value={track.family}
+                            onChange={(e) => changeTrack({ family: e.target.value as Track['family'] })}
+                          >
+                            {[
+                              'voice',
+                              'strings',
+                              'woodwind',
+                              'brass',
+                              'piano',
+                              'guitar',
+                              'bass',
+                              'drums',
+                              'synth',
+                              'other',
+                            ].map((f) => (
+                              <option key={f}>{f}</option>
+                            ))}
+                          </select>
+                        </label>
+                        <label>
+                          Clef
+                          <select
+                            value={track.clef}
+                            onChange={(e) =>
+                              changeTrack({
+                                clef: e.target.value as Track['clef'],
+                                strings:
+                                  e.target.value === 'tab' && !track.strings.length ? tuning : track.strings,
+                              })
+                            }
+                          >
+                            {['treble', 'alto', 'tenor', 'bass', 'percussion', 'tab'].map((c) => (
+                              <option key={c}>{c}</option>
+                            ))}
+                          </select>
+                        </label>
+                        <Numeric
+                          label="Low MIDI"
+                          value={track.low}
+                          min={0}
+                          max={track.high}
+                          set={(low) => changeTrack({ low })}
+                        />
+                        <Numeric
+                          label="High MIDI"
+                          value={track.high}
+                          min={track.low}
+                          max={127}
+                          set={(high) => changeTrack({ high })}
+                        />
+                        <Numeric
+                          label="GM program"
+                          value={track.program}
+                          min={0}
+                          max={127}
+                          set={(program) => changeTrack({ program })}
+                        />
+                        <Numeric
+                          label="Transposition"
+                          value={track.transpose}
+                          min={-36}
+                          max={36}
+                          set={(transpose) => changeTrack({ transpose })}
+                        />
+                      </div>
+                      <small>
+                        General MIDI programs start at 0. Transposition is sounding pitch minus written pitch
+                        in semitones.
+                      </small>
+                      <hr />
+                      {(track.clef === 'tab' ||
+                        track.strings.length > 0 ||
+                        track.family === 'guitar' ||
+                        track.family === 'bass') && (
+                        <>
+                          <label>
+                            Open strings · high to low MIDI
+                            <input
+                              key={track.id + '_' + track.strings.join(',')}
+                              defaultValue={track.strings.join(' ')}
+                              placeholder="64 59 55 50 45 40"
+                              onKeyDown={(e) => {
+                                if (e.key === 'Enter') e.currentTarget.blur()
+                              }}
+                              onBlur={(e) => {
+                                const raw = e.target.value.trim()
+                                const strings = raw ? raw.split(/[ ,]+/).map(Number) : []
+                                e.target.value = track.strings.join(' ')
+                                if (
+                                  strings.length > 16 ||
+                                  (track.clef === 'tab' && !strings.length) ||
+                                  strings.some((p) => !Number.isInteger(p) || p < 0 || p > 127)
                                 )
-                              if (strings.join(',') === track.strings.join(',')) return
-                              if (
-                                score.bars.some((b) =>
-                                  b.notes.some(
-                                    (n) =>
-                                      n.track === track.id &&
-                                      n.string != null &&
-                                      strings[n.string - 1] + n.fret! !== n.pitch
+                                  return warn(
+                                    'Use up to 16 open-string MIDI numbers from 0 to 127. Tablature needs at least one.'
+                                  )
+                                if (strings.join(',') === track.strings.join(',')) return
+                                if (
+                                  score.bars.some((b) =>
+                                    b.notes.some(
+                                      (n) =>
+                                        n.track === track.id &&
+                                        n.string != null &&
+                                        strings[n.string - 1] + n.fret! !== n.pitch
+                                    )
                                   )
                                 )
-                              )
-                                return warn(
-                                  'Some notes use the old tuning. Set their string to Automatic before retuning.'
-                                )
-                              changeTrack({ strings })
-                            }}
-                          />
-                        </label>
-                      </>
-                    )}
-                    <Numeric
-                      label="Concert A · Hz"
-                      value={score.tuning}
-                      min={300}
-                      max={550}
-                      step={0.1}
-                      set={(v) => update({ ...score, tuning: v })}
-                    />
-                    <SamplePanel key={track.family + track.program} track={track} />
-                  </>
-                )}
-              </>
-            )}
+                                  return warn(
+                                    'Some notes use the old tuning. Set their string to Automatic before retuning.'
+                                  )
+                                changeTrack({ strings })
+                              }}
+                            />
+                          </label>
+                        </>
+                      )}
+                      <Numeric
+                        label="Concert A · Hz"
+                        value={score.tuning}
+                        min={300}
+                        max={550}
+                        step={0.1}
+                        set={(v) => update({ ...score, tuning: v })}
+                      />
+                      <SamplePanel key={track.family + track.program} track={track} />
+                    </>
+                  )}
+                </>
+              )}
+            </div>
           </div>
-        </div>
+        )}
       </div>
       <div className="ens-status">
+        {notice && (
+          <span className="fix-notice" role="status">
+            {notice}
+          </span>
+        )}
         <strong>{score.profile}</strong>
         <span>
           {score.tracks.length} {score.tracks.length === 1 ? 'staff' : 'staves'}

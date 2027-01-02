@@ -104,7 +104,15 @@ export function WrittenComparison({
   )
 }
 
-export function DraftHistory({ ctx, pending }: { ctx: EnsembleContext; pending?: boolean }) {
+export function DraftHistory({
+  ctx,
+  pending,
+  compareOnly = false,
+}: {
+  ctx: EnsembleContext
+  pending?: boolean
+  compareOnly?: boolean
+}) {
   const { score } = ctx
   const [draft, setDraft] = useState<EnsembleScore>()
   const [error, fail] = useState('')
@@ -142,7 +150,7 @@ export function DraftHistory({ ctx, pending }: { ctx: EnsembleContext; pending?:
         }
       }}
     >
-      <summary>Compare &amp; restore drafts</summary>
+      <summary>{compareOnly ? 'Compare saved drafts' : 'Compare & restore drafts'}</summary>
       <div className="ens-reading">
         <small>
           {score.captured
@@ -167,10 +175,19 @@ export function DraftHistory({ ctx, pending }: { ctx: EnsembleContext; pending?:
             </small>
             <Passage ctx={ctx} alternative={draft} label="Stored" pulse />
             <WrittenComparison ctx={ctx} alternative={draft} />
-            <small>Restore replaces all current edits. You can undo before saving.</small>
-            <button type="button" className="outlined" disabled={pending} onClick={() => ctx.replace(draft)}>
-              Restore this draft
-            </button>
+            {!compareOnly && (
+              <>
+                <small>Restore replaces all current edits. You can undo before saving.</small>
+                <button
+                  type="button"
+                  className="outlined"
+                  disabled={pending}
+                  onClick={() => ctx.replace(draft)}
+                >
+                  Restore this draft
+                </button>
+              </>
+            )}
           </>
         )}
       </div>
@@ -203,6 +220,7 @@ export function ReadingPanel({ ctx, pending }: { ctx: EnsembleContext; pending: 
     return () => active.current?.abort()
   }, [score])
   const options = openingPulses(score, rates[rate], meter)
+  const protectedIndex = score.bars.findIndex((bar) => bar.protected)
   const unchanged = rate === 'same' && Number(pickup) === 0 && score.bars.every((b) => b.meter === meter)
   async function preview() {
     reset()
@@ -298,12 +316,17 @@ export function ReadingPanel({ ctx, pending }: { ctx: EnsembleContext; pending: 
           Whole score · starts at ♩ = {+(first.bpm * rates[rate]).toFixed(2)}. A pickup moves the first full
           downbeat later. Short edge bars keep all the music.
         </small>
+        {protectedIndex >= 0 && (
+          <small>
+            Bar {protectedIndex + 1} is protected. Remove protection in Fix passage before changing the pulse.
+          </small>
+        )}
         {busy ? (
           <button type="button" className="outlined" onClick={reset}>
             Cancel preview
           </button>
         ) : (
-          <button type="submit" className="outlined" disabled={unchanged || !!result}>
+          <button type="submit" className="outlined" disabled={protectedIndex >= 0 || unchanged || !!result}>
             Preview reading
           </button>
         )}
@@ -324,7 +347,7 @@ export function ReadingPanel({ ctx, pending }: { ctx: EnsembleContext; pending: 
             <button
               type="button"
               className="primary"
-              disabled={pending}
+              disabled={pending || protectedIndex >= 0}
               onClick={() => ctx.replace(result.score)}
             >
               Apply reading

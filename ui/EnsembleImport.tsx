@@ -223,12 +223,23 @@ export function EnsembleImport({ profiles, busy, launch }: Props) {
     <section>
       <div className="lib-head">
         <AudioLines />
-        Transcribe recording<span>0.25 s – 30 min · Up to 1 GiB</span>
+        Transcribe recording<span>{local ? 'Up to 30 min' : 'Up to 5 min selected'} · 1 GiB</span>
       </div>
       {error ? (
         <p role="alert">{error}</p>
       ) : (
-        <form onSubmit={send}>
+        <form
+          onSubmit={send}
+          onInvalidCapture={(e) => {
+            if (e.target instanceof HTMLElement) {
+              let group = e.target.closest('details')
+              while (group) {
+                group.open = true
+                group = group.parentElement?.closest('details') ?? null
+              }
+            }
+          }}
+        >
           <fieldset disabled={busy || !profile || preparing || !!job}>
             <div className="lib-form">
               <label>
@@ -305,7 +316,23 @@ export function EnsembleImport({ profiles, busy, launch }: Props) {
             {range && <p>Only this excerpt is kept in the new score. Its clock starts at zero.</p>}
             {local && <p>On this computer · no account or AI allowance required.</p>}
             {orchestra && (
-              <>
+              <details className="import-disclosure import-roster">
+                <summary>
+                  Instruments and parts{' '}
+                  <span>
+                    {!picked.length
+                      ? 'Choose at least one instrument'
+                      : selected.length +
+                        (selected.length === 1 ? ' staff' : ' staves') +
+                        (useIsolated
+                          ? unfilled
+                            ? ' · ' + unfilled + ' files missing'
+                            : ' · individual recordings'
+                          : local
+                            ? ' · ' + sectionMode.label
+                            : '')}
+                  </span>
+                </summary>
                 <OrchestraParts tracks={profile.tracks} extras={extras} parts={picked} change={changeParts} />
                 {local && !isolated && (
                   <div className="lib-form">
@@ -395,25 +422,32 @@ export function EnsembleImport({ profiles, busy, launch }: Props) {
                     )}
                   </div>
                 )}
-              </>
+              </details>
             )}
             {mode !== 'local' ? (
               <>
-                <RemoteSettings mode={mode} key={mode} />
+                <p>
+                  {mode === 'quick'
+                    ? 'One draft and one revision.'
+                    : mode === 'studio'
+                      ? 'Deeper review for ensembles. A second opinion is optional.'
+                      : 'Experimental. Compare independent readings before reconciling them.'}{' '}
+                  Astra uses your Codex allowance only after you approve the passage.
+                </p>
+                <details className="import-disclosure" key={mode}>
+                  <summary>Listening budget and musical guidance</summary>
+                  <RemoteSettings mode={mode} />
+                </details>
                 <div className="lib-form">
                   <button type="submit" className="primary" disabled={!file || missing}>
                     {preparing ? 'Preparing…' : 'Prepare locally'}
                   </button>
-                  <p>Up to five minutes. For a longer take choose a passage or use Local.</p>
+                  <p>Check the selection and time limit before sending any audio.</p>
                 </div>
               </>
             ) : (
               <>
                 <div className="lib-form ens-import-options">
-                  <label>
-                    Local limit · min
-                    <input name="local_minutes" type="number" min={1} max={480} required defaultValue={60} />
-                  </label>
                   <label>
                     Key
                     <select name="key" defaultValue="C major">
@@ -430,69 +464,87 @@ export function EnsembleImport({ profiles, busy, launch }: Props) {
                     Tempo · BPM
                     <input name="bpm" type="number" placeholder="Detect" step="any" min={25} max={240} />
                   </label>
-                  <label>
-                    A4 · Hz
-                    <input
-                      name="tuning"
-                      disabled={estimate}
-                      type="number"
-                      required
-                      defaultValue={440}
-                      step="any"
-                      min={300}
-                      max={550}
-                    />
-                  </label>
-                  <label>
-                    Divisions per ♩
-                    <input name="subdivision" type="number" required defaultValue={4} min={1} max={32} />
-                  </label>
-                  <label>
-                    First bar · s
-                    <input
-                      name="first"
-                      type="number"
-                      required
-                      defaultValue={0}
-                      min={0}
-                      max={1800}
-                      step="any"
-                    />
-                  </label>
                 </div>
-                <div className="lib-form ens-import-options">
-                  <label className="ens-inline">
-                    <input
-                      type="checkbox"
-                      checked={estimate}
-                      onChange={(e) => estimateTuning(e.target.checked)}
-                    />
-                    Estimate tuning near A440
-                  </label>
-                  {fit && <LaterAnchor />}
-                </div>
-                <div className="lib-form ens-import-options">
-                  <label className="ens-inline">
-                    <input
-                      type="checkbox"
-                      name="align"
-                      checked={fit}
-                      onChange={(e) => fitBeats(e.target.checked)}
-                    />
-                    Align to recorded attacks
-                  </label>
-                  {canSplit && (
+                <details className="import-disclosure import-advanced">
+                  <summary>Timing, tuning and processing options</summary>
+                  <div className="lib-form ens-import-options">
+                    <label>
+                      Local limit · min
+                      <input
+                        name="local_minutes"
+                        type="number"
+                        min={1}
+                        max={480}
+                        required
+                        defaultValue={60}
+                      />
+                    </label>
+                    <label>
+                      A4 · Hz
+                      <input
+                        name="tuning"
+                        disabled={estimate}
+                        type="number"
+                        required
+                        defaultValue={440}
+                        step="any"
+                        min={300}
+                        max={550}
+                      />
+                    </label>
+                    <label>
+                      Divisions per ♩
+                      <input name="subdivision" type="number" required defaultValue={4} min={1} max={32} />
+                    </label>
+                    <label>
+                      First bar · s
+                      <input
+                        name="first"
+                        type="number"
+                        required
+                        defaultValue={0}
+                        min={0}
+                        max={1800}
+                        step="any"
+                      />
+                    </label>
+                  </div>
+                  <div className="lib-form ens-import-options">
                     <label className="ens-inline">
                       <input
                         type="checkbox"
-                        checked={separate}
-                        disabled={!decoders?.demucs}
-                        onChange={(e) => split(e.target.checked)}
+                        checked={estimate}
+                        onChange={(e) => estimateTuning(e.target.checked)}
                       />
-                      {decoders?.demucs ? 'Separate with Demucs' : 'Install Demucs for separation'}
+                      Estimate tuning near A440
                     </label>
-                  )}
-                  <button className="primary end" disabled={!file || !profile || missing} type="submit">
+                    {fit && <LaterAnchor />}
+                  </div>
+                  <div className="lib-form ens-import-options">
+                    <label className="ens-inline">
+                      <input
+                        type="checkbox"
+                        name="align"
+                        checked={fit}
+                        onChange={(e) => fitBeats(e.target.checked)}
+                      />
+                      Align to recorded attacks
+                    </label>
+                    {canSplit && (
+                      <label className="ens-inline">
+                        <input
+                          type="checkbox"
+                          checked={separate}
+                          disabled={!decoders?.demucs}
+                          onChange={(e) => split(e.target.checked)}
+                        />
+                        {decoders?.demucs ? 'Separate with Demucs' : 'Install Demucs for separation'}
+                      </label>
+                    )}
+                  </div>
+                </details>
+                <div className="lib-form">
+                  <button className="primary" disabled={!file || !profile || missing} type="submit">
                     <AudioLines /> Transcribe
                   </button>
                   {orchestra && !useIsolated && sectionMode.key !== 'mix' && (
@@ -501,13 +553,6 @@ export function EnsembleImport({ profiles, busy, launch }: Props) {
                     </button>
                   )}
                 </div>
-                <p>
-                  Analysis stays on this computer. Compare the recording with the draft under Notes.
-                  {orchestra &&
-                    !useIsolated &&
-                    sectionMode.key !== 'mix' &&
-                    ' Draft from mix only skips section separation.'}
-                </p>
               </>
             )}
           </fieldset>

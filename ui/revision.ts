@@ -17,6 +17,7 @@ export function revise(score: EnsembleScore, first: number, count: number, chang
     index >= first + count ||
     !n ||
     !staff ||
+    bar.protected ||
     n.locked ||
     n.lyric ||
     n.tie ||

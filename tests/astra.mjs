@@ -47,12 +47,17 @@ try {
     buffer: wav,
     mimeType: 'audio/wav',
   })
+  if (process.env.UX) {
+    await page.evaluate(() => document.fonts.ready)
+    await page.screenshot({ path: process.env.UX + '/import.png' })
+  }
   await field('Audio scope').selectOption('clip')
   await field('Start · s').fill('0.5')
   await field('End · s').fill('1.5')
   for (const mode of ['quick', 'studio', 'meticulous']) {
     const before = runs.length
     await field('Transcription mode').selectOption(mode)
+    if (process.env.UX && mode === 'studio') await page.screenshot({ path: process.env.UX + '/studio.png' })
     await btn('Prepare locally').click()
     await btn('Start Astra').waitFor()
     assert(await btn('Start Astra').isDisabled())
@@ -84,8 +89,19 @@ try {
   await btn('Prepare passage').click()
   await page.getByLabel(/I authorize this material/).check()
   await btn('Start Astra').click()
-  await btn('Compare latest draft').waitFor()
+  await btn('Compare latest draft').click()
+  const changes = page.waitForResponse((r) => r.url().endsWith('/proposals'))
+  await btn('Review changes').click()
+  const res = await changes
+  assert(res.ok(), await res.text())
+  await btn('Accept all (1)').click()
+  await btn('Undo').click()
   await page.getByRole('tab', { name: 'Notes' }).click()
+  await btn('Fix passage').click()
+  await btn('Compare versions').click()
+  await page.getByText('Compare saved drafts').click()
+  await btn('First draft').waitFor()
+  await btn('Close passage').click()
   await page.waitForFunction(() => document.querySelector('.astra-check input')?.checked)
   await page.getByText('Saved locally', { exact: true }).waitFor()
   assert.equal(runs.length, 4)

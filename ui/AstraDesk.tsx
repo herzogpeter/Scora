@@ -5,6 +5,7 @@ import { json, send } from './model'
 import { Passage } from './Passage'
 import { WrittenComparison } from './ReadingPanel'
 import { barAt } from './passageTiming'
+import { validate, merge, type Result } from './phraseChanges'
 import './astra.css'
 
 export const api = 'ensemble/transcriptions/'
@@ -81,6 +82,7 @@ export type Job = {
   elapsed: number
   passages: Part[]
   project?: string
+  revision?: number
   published?: string
   preferred: number[]
 }
@@ -314,11 +316,13 @@ export function Sessions({
   initial,
   launch,
   close,
+  history = false,
 }: {
   ctx?: EnsembleContext
   initial?: Job
   launch?: Launch
   close?: () => void
+  history?: boolean
 }) {
   const [job, set] = useState(initial)
   const [list, items] = useState<
@@ -327,8 +331,12 @@ export function Sessions({
   const [error, fail] = useState('')
   const [working, busy] = useState(false)
   const [consent, allow] = useState('')
-  const [showAll, expand] = useState(false)
-  const [preview, show] = useState<{ score: EnsembleScore; start: number; end: number }>()
+  const [showAll, expand] = useState(history)
+  const [preview, show] = useState<{ score: EnsembleScore; start: number; end: number; choice: Choice }>()
+  const [comparing, check] = useState(false)
+  const [message, explain] = useState('')
+  const compareRequest = useRef<AbortController | null>(null)
+  useEffect(() => () => compareRequest.current?.abort(), [ctx?.score, job?.id, preview])
   const current = useRef<AbortController | null>(null)
   const key = job?.id
   const running = working || job?.state === 'running'
@@ -409,10 +417,34 @@ export function Sessions({
         const score = await json<EnsembleScore>(api + j.id + '/preview', send(choice))
         const start = score.bars[0].start
         ctx.go(barAt(ctx.score, start))
-        show({ score, start, end: score.bars.at(-1)!.end })
+        explain('')
+        show({ score, start, end: score.bars.at(-1)!.end, choice })
       } catch (e) {
         fail((e as Error).message)
       }
+    }
+  }
+  async function proposals(j: Job, choice: Choice) {
+    if (!ctx?.fix || ctx.dirty || comparing || j.project !== ctx.score.id || j.revision !== ctx.revision)
+      return
+    const ctrl = new AbortController()
+    compareRequest.current = ctrl
+    check(true)
+    explain('')
+    try {
+      const data = await json<Result & { index: number; count: number }>(api + j.id + '/proposals', {
+        ...send({ project: ctx.score.id, revision: ctx.revision, choice }),
+        signal: ctrl.signal,
+      })
+      if (ctrl.signal.aborted) return
+      validate(data, ctx.score, data.index, data.count)
+      merge(ctx.score, data.index, data.count, data.groups)
+      if (!data.groups.length) explain(data.summary)
+      else ctx.fix({ action: 'review', index: data.index, count: data.count, result: data })
+    } catch (e) {
+      if (!ctrl.signal.aborted) explain((e as Error).message)
+    } finally {
+      check(false)
     }
   }
   const action = launch ? 'Open' : 'Compare'
@@ -517,17 +549,30 @@ export function Sessions({
       )}
       {preview && ctx && bar && bar.end > preview.start && bar.start < preview.end && (
         <>
+          {job.project && ctx.fix && !ctx.dirty && job.revision === ctx.revision ? (
+            <button
+              type="button"
+              className="primary"
+              disabled={comparing}
+              onClick={() => void proposals(job, preview.choice)}
+            >
+              Review changes
+            </button>
+          ) : (
+            <small>Comparison only. Edits require an independent reading of the current saved version.</small>
+          )}
+          {message && <small role="status">{message}</small>}
+          {preview.end - preview.start > 12 && (
+            <small>Listen in sections up to 12 seconds. Move to the next bar for the rest.</small>
+          )}
           <Passage
             ctx={ctx}
-            count={job.project ? 2 : 1}
+            count={job.project ? 8 : 1}
             bounds={preview}
             alternative={preview.score}
             label="Astra"
           />
           <WrittenComparison ctx={ctx} alternative={preview.score} />
-          <small>
-            Comparison only. Edit in Notes or revisit the pulse in Rhythm. The saved score stays intact.
-          </small>
         </>
       )}
       {job.passages.map((part, i) => (
@@ -620,11 +665,22 @@ export function Sessions({
   )
 }
 
-export function Revisit({ ctx }: { ctx: EnsembleContext }) {
+export function Revisit({
+  ctx,
+  count,
+  onSession,
+}: {
+  ctx: EnsembleContext
+  count?: number
+  onSession?: (active: boolean) => void
+}) {
   const [mode, change] = useState<Mode>('quick')
   const [job, set] = useState<Job>()
   const [error, fail] = useState('')
   const [pending, busy] = useState(false)
+  useEffect(() => {
+    onSession?.(pending || !!job)
+  }, [pending, job, onSession])
   async function prepare(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
     if (mode === 'local') return
@@ -637,7 +693,7 @@ export function Revisit({ ctx }: { ctx: EnsembleContext }) {
         send({
           project: ctx.score.id,
           revision: ctx.revision,
-          index: ctx.index,
+          index: ctx.passage?.index ?? ctx.index,
           count: Number(data.get('count')),
           options: settings(mode, data),
         })
@@ -651,34 +707,51 @@ export function Revisit({ ctx }: { ctx: EnsembleContext }) {
   }
   return (
     <div className="astra">
-      <details>
-        <summary>Independent Astra reading</summary>
-        <form onSubmit={prepare} className="astra" key={ctx.index}>
-          <small>
-            Compare one or two saved bars, up to 12 s. Your existing notes stay private. For Local, use Listen
-            again above.
-          </small>
-          <label>
-            Recording passage
-            <select name="count">
-              <option value="1">Bar {ctx.index + 1}</option>
-              {ctx.index + 1 < ctx.score.bars.length && (
-                <option value="2">
-                  Bars {ctx.index + 1}–{ctx.index + 2}
-                </option>
-              )}
-            </select>
-          </label>
-          <ModePicker mode={mode} change={change} local={false} />
-          {mode !== 'local' && <RemoteSettings key={mode} mode={mode} rerun />}
-          <button className="outlined" disabled={ctx.dirty || pending || !!job}>
-            Prepare passage
-          </button>
-          {ctx.dirty && <small>Save edits first to match the recording boundaries.</small>}
-          {error && <small role="alert">{error}</small>}
-        </form>
-      </details>
-      <Sessions ctx={ctx} initial={job} close={() => set(undefined)} />
+      {(!count || !job) && (
+        <details open={count ? true : undefined}>
+          <summary>Independent Astra reading</summary>
+          <form onSubmit={prepare} className="astra" key={ctx.passage?.index ?? ctx.index}>
+            <small>
+              Astra hears the selected recording without your notes. Compare the new draft before deciding
+              what to keep.
+            </small>
+            {count ? (
+              <input name="count" type="hidden" value={count} />
+            ) : (
+              <label>
+                Recording passage
+                <select name="count">
+                  {ctx.score.bars.slice(ctx.index, ctx.index + 8).map((b, k) => {
+                    const seconds = b.end - ctx.score.bars[ctx.index].start
+                    return (
+                      <option key={k} value={k + 1} disabled={seconds > 24}>
+                        {k ? 'Bars ' + (ctx.index + 1) + '–' + (ctx.index + k + 1) : 'Bar ' + (ctx.index + 1)}{' '}
+                        · {seconds.toFixed(1)} s
+                      </option>
+                    )
+                  })}
+                </select>
+              </label>
+            )}
+            <ModePicker mode={mode} change={change} local={false} />
+            {mode !== 'local' &&
+              (count ? (
+                <details>
+                  <summary>Time, focus and listening options</summary>
+                  <RemoteSettings key={mode} mode={mode} rerun />
+                </details>
+              ) : (
+                <RemoteSettings key={mode} mode={mode} rerun />
+              ))}
+            <button className="outlined" disabled={ctx.dirty || pending || !!job}>
+              Prepare passage
+            </button>
+            {ctx.dirty && <small>Save edits first to match the recording boundaries.</small>}
+            {error && <small role="alert">{error}</small>}
+          </form>
+        </details>
+      )}
+      {(!count || job) && <Sessions ctx={ctx} initial={job} close={() => set(undefined)} />}
     </div>
   )
 }

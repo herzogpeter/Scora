@@ -1,8 +1,8 @@
-SCORA   /   Astra-first preview   /   v0.4.0-beta.1
+SCORA   /   Passage corrections   /   Development preview
 
 Extract the entire ZIP into a writable folder. The preview runs locally and
 opens in your normal web browser. Local works without an AI account.
-This beta uses a separate project folder from the stable preview.
+This preview keeps its projects separate from earlier builds.
 
 GET STARTED
 
@@ -33,6 +33,24 @@ send it. This uses your signed-in Codex account and AI allowance. Check
 your account's usage settings first. Live Astra access and transcription
 quality on your own recordings are unverified. The maximum selection
 for these modes is five minutes. Use Local if Astra is unavailable.
+
+FIX A PASSAGE
+
+Go to the first bar and choose Fix passage. Select the last bar under
+Through bar, or Shift-click the recording waveform to select a range.
+Right-click the score for shortcuts. Use Notes > Review locally for
+on-device checks. For an Astra review, select a focus and optionally
+describe what you hear. Review what will be shared before authorizing.
+
+Compare the recording with Before and After. Select edits individually
+or accept all. Reject leaves the draft unchanged. Undo reverses the batch.
+Save to keep your changes. Protect selection preserves notes and rests
+during automatic correction.
+
+Review covers up to eight bars and 30 seconds. Retranscribe selection
+requests an independent reading of up to eight saved bars and 24 seconds.
+Compare versions lets you revisit saved readings and local snapshots.
+Live Astra access and quality remain unverified.
 
 TRY THE STUDY
 

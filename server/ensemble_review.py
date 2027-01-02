@@ -48,6 +48,8 @@ class Result(Record):
 def context(req):
     p = req.score
     b = p.bars[req.index]
+    if b.protected:
+        raise codex.ReviewError("This bar is protected. Choose another bar or remove protection first.")
     instruments = {
         t.id: dict(family=t.family, program=t.program, range=[t.low, t.high])
         for t in p.tracks

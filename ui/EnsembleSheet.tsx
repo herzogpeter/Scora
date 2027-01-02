@@ -73,6 +73,7 @@ export function EnsembleSheet({
   select,
   highlight,
   marker,
+  markers,
 }: {
   tracks: Track[]
   bar: Measure
@@ -81,6 +82,7 @@ export function EnsembleSheet({
   select: (track: string, id?: string) => void
   highlight: boolean
   marker?: RefObject<SVGLineElement | null>
+  markers?: Map<string, 'added' | 'removed'>
 }) {
   const ref = useRef<HTMLDivElement>(null)
   useEffect(() => {
@@ -219,6 +221,7 @@ export function EnsembleSheet({
                 const stem = -sign * 4.9
                 const low = highlight && !n.locked && (n.confidence ?? 1) < 0.65
                 const active = selected === n.id
+                const change = markers?.get(n.id)
                 const title =
                   track.name +
                   ' · ' +
@@ -232,10 +235,13 @@ export function EnsembleSheet({
                     key={n.id}
                     role="button"
                     tabIndex={0}
-                    aria-label={title}
+                    aria-label={change ? change + ' · ' + title : title}
+                    data-change={change}
                     aria-pressed={active}
                     transform={'translate(' + cx + ',' + cy + ')'}
-                    color={active ? '#6040bd' : undefined}
+                    color={
+                      change ? (change === 'added' ? '#006549' : '#9b302f') : active ? '#6040bd' : undefined
+                    }
                     onClick={() => select(track.id, n.id)}
                     onKeyDown={(e) => activate(e, () => select(track.id, n.id))}
                   >
@@ -248,7 +254,25 @@ export function EnsembleSheet({
                           d={'M-8 ' + (Math.sign(y) * (27 + i * 9) - y) + 'h16'}
                         />
                       ))}
-                    <circle r={10} fill={active ? '#b39aff8c' : low ? '#f5b541a8' : 'transparent'} />
+                    <circle
+                      r={change ? 12 : 10}
+                      fill={
+                        change
+                          ? change === 'added'
+                            ? '#9ee4c8'
+                            : '#ffc7bd'
+                          : active
+                            ? '#b39aff8c'
+                            : low
+                              ? '#f5b541a8'
+                              : 'transparent'
+                      }
+                    />
+                    {change && (
+                      <text x={-15} y={-11} className="ens-hint" fontWeight={700}>
+                        {change === 'added' ? '+' : '−'}
+                      </text>
+                    )}
                     {tab ? (
                       <text
                         className="ens-lyric"

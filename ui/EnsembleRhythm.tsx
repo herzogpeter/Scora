@@ -69,13 +69,19 @@ export function EnsembleRhythm({ ctx }: { ctx: EnsembleContext }) {
     status('')
   }, [index])
   const single = first === last && first === index + 1
+  const protectedIndex = score.bars.findIndex((b) => b.protected)
+  const allProtected =
+    protectedIndex >= 0 &&
+    first > 0 &&
+    first <= last &&
+    score.bars.slice(first - 1, last).every((b) => b.protected)
   const manual = section !== bar.section || JSON.stringify(chords) !== JSON.stringify(bar.chords)
   const changed = {
     ...(meter !== bar.meter ? { meter } : {}),
     ...(Number(bpm) !== bar.bpm ? { bpm: Number(bpm) } : {}),
     ...(key !== bar.key ? { key } : {}),
     ...(swing !== bar.swing ? { swing } : {}),
-    ...(subdivision ? { subdivision, strength } : {}),
+    ...(subdivision && !allProtected ? { subdivision, strength } : {}),
     ...(single && section !== bar.section ? { section } : {}),
     ...(single && chords !== bar.chords ? { chords } : {}),
   }
@@ -210,7 +216,12 @@ export function EnsembleRhythm({ ctx }: { ctx: EnsembleContext }) {
                   <LaterAnchor />
                 </div>
               )}
-              <button type="submit" className="outlined">
+              {protectedIndex >= 0 && (
+                <small>
+                  Bar {protectedIndex + 1} is protected. Remove protection in Fix passage before refitting.
+                </small>
+              )}
+              <button type="submit" className="outlined" disabled={protectedIndex >= 0}>
                 Rebuild beat grid
               </button>
             </fieldset>
@@ -326,7 +337,11 @@ export function EnsembleRhythm({ ctx }: { ctx: EnsembleContext }) {
           <div className="ens-row">
             <label>
               Subdivisions per ♩
-              <select value={subdivision} onChange={(e) => divide(Number(e.target.value))}>
+              <select
+                disabled={allProtected}
+                value={subdivision}
+                onChange={(e) => divide(Number(e.target.value))}
+              >
                 <option value={0}>As written</option>
                 {Array.from({ length: 32 }, (_, i) => i + 1).map((k) => (
                   <option key={k} value={k}>
@@ -338,7 +353,7 @@ export function EnsembleRhythm({ ctx }: { ctx: EnsembleContext }) {
             <label>
               Quantization
               <select
-                disabled={!subdivision}
+                disabled={allProtected || !subdivision}
                 value={strength}
                 onChange={(e) => amount(Number(e.target.value))}
               >
@@ -347,7 +362,8 @@ export function EnsembleRhythm({ ctx }: { ctx: EnsembleContext }) {
               </select>
             </label>
           </div>
-          {subdivision > 0 && (
+          {protectedIndex >= 0 && <small>Quantization and chord estimates skip protected bars.</small>}
+          {subdivision > 0 && !allProtected && (
             <small>
               Quantization skips pinned notes and both ends of ties. Unpin notes in the Notes tab to include
               them.
@@ -419,7 +435,7 @@ export function EnsembleRhythm({ ctx }: { ctx: EnsembleContext }) {
           <button className="primary" disabled={!Object.keys(changed).length}>
             Apply changes
           </button>
-          <button className="outlined" name="infer" type="submit">
+          <button className="outlined" name="infer" type="submit" disabled={allProtected}>
             Infer chords
           </button>
           <small>Inference also applies pending range settings. Undo restores the previous score.</small>

@@ -115,6 +115,8 @@ def regrid(request: Regrid):
     if request.later_bar or request.later_time:
         if request.later_bar < 2 or request.later_time <= request.first:
             raise HTTPException(422, "Place a second anchor at bar 2 or later, after the first beat.")
+    if any(b.protected for b in score.bars):
+        raise HTTPException(409, "Remove bar protection before rebuilding the recording grid.")
     if any(n.locked for b in score.bars for n in b.notes):
         raise HTTPException(409, "Regridding would replace pinned notes. Undo changes or import again.")
     folder = studio.directory(score.id)

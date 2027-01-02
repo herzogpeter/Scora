@@ -26,10 +26,10 @@ CHECKSUM = "d05c269d0178d2a72ad484b10b11dd370193fc923201c3b27a99f848745db70a"
 
 def storage():
     if sys.platform == "darwin":
-        return Path.home() / "Library/Application Support/Scora Astra Preview/Projects"
+        return Path.home() / "Library/Application Support/Scora Passage Preview/Projects"
     if os.name == "nt":
-        return Path(os.getenv("LOCALAPPDATA", Path.home() / "AppData/Local")) / "Scora Astra Preview/Projects"
-    return Path(os.getenv("XDG_DATA_HOME", Path.home() / ".local/share")) / "scora-astra-preview/projects"
+        return Path(os.getenv("LOCALAPPDATA", Path.home() / "AppData/Local")) / "Scora Passage Preview/Projects"
+    return Path(os.getenv("XDG_DATA_HOME", Path.home() / ".local/share")) / "scora-passage-preview/projects"
 
 
 def prepare():

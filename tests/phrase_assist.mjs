@@ -1,7 +1,13 @@
+import { setupExcerpt } from './passage_fixture.mjs'
 import { chromium } from 'playwright'
 import assert from 'node:assert/strict'
 
-const browser = await chromium.launch({ channel: process.env.PW_CHANNEL || 'chrome', headless: true })
+const browser = await chromium.launch({
+  ...(process.env.PW_EXECUTABLE
+    ? { executablePath: process.env.PW_EXECUTABLE }
+    : { channel: process.env.PW_CHANNEL || 'chrome' }),
+  headless: true,
+})
 try {
   const page = await browser.newPage()
   const errors = []
@@ -10,36 +16,15 @@ try {
   const button = (name) => page.getByRole('button', { name, exact: true })
   const check = (name) => page.getByLabel(name, { exact: true })
   const edit = (i) => check('Select phrase edit ' + i)
-  const consent = page.getByLabel(/Share this phrase/)
-  const send = button('Send phrase for review')
-  const span = check('Phrase length')
+  const consent = page.getByLabel(/Share this passage/)
+  const send = button('Review with Astra')
+  const span = check('Through bar')
   const calls = []
   let release
   const pending = new Promise((resolve) => {
     release = resolve
   })
-  await page.route('**/api/ensemble/copy/*', async (route) => {
-    const score = await (await route.fetch()).json()
-    const first = score.bars.flatMap((b) => b.notes)[0]
-    for (const [i, b] of score.bars.slice(0, 2).entries()) {
-      b.notes = [0, 1, 2, 3].map((j) => ({
-        ...first,
-        id: 'n' + i + j,
-        start: j,
-        duration: 1,
-        track: 'v0',
-        pitch: 60 + j,
-        offset: 0,
-        tie: false,
-        lyric: '',
-        technique: '',
-        cents: 0,
-        locked: j === 3,
-        confidence: 0.42,
-      }))
-    }
-    await route.fulfill({ json: score })
-  })
+  await setupExcerpt(page)
   // Intercept every phrase request before opening the editor. No external calls.
   await page.route('**/api/ensemble/phrases', async (route) => {
     const { score, index, count } = route.request().postDataJSON()
@@ -72,6 +57,7 @@ try {
   await button('Ensembles').click()
   await button('Copy current aria').click()
   await page.getByRole('tab', { name: 'Assist' }).click()
+  await button('Phrase review').click()
   await send.waitFor()
   assert(await send.isDisabled())
   assert.equal(await span.locator('option').count(), 8)
@@ -95,7 +81,7 @@ try {
   assert.match(await page.locator('.ens-phrase strong').first().textContent(), /Bar 1.*voice 2.*0 \+ 0.5/)
   await edit(1).check()
   await edit(2).check()
-  await button('Apply phrase edits (2)').click()
+  await button('Accept selected (2)').click()
   const low = page.locator('.ens-assist .ens-entry')
   assert.equal(await low.count(), 2)
   assert.equal(await edit(1).count(), 0)
@@ -105,6 +91,7 @@ try {
   assert.equal(await low.count(), 3)
   await button('Previous bar').click()
   assert.equal(await low.count(), 3)
+  await button('Phrase review').click()
   await ask()
   await page.getByText(/edits do not match/).waitFor()
   assert.equal(await edit(1).count(), 0)
@@ -112,6 +99,7 @@ try {
   await button('Cancel phrase review').waitFor()
   await button('Next bar').click()
   release()
+  await button('Phrase review').click()
   await send.waitFor()
   assert(await send.isDisabled())
   assert.equal(await edit(1).count(), 0)

@@ -23,7 +23,7 @@ class Arrangement(Record):
 
 
 def snap(bar, division, strength, protected):
-    if not strength:
+    if not strength or bar.protected:
         return
     # Quantize the actual attack and release. Preserve the unsnapped fraction in offset.
     step = 1 / division
@@ -79,7 +79,7 @@ def arrange(request: Arrangement):
             bar = Measure.model_validate({**bar.model_dump(), **changes})
             if request.subdivision:
                 snap(bar, request.subdivision, request.strength, protected)
-            if request.infer:
+            if request.infer and not bar.protected:
                 from .ensemble_harmony import infer
 
                 bar.chords = infer(bar, p.tracks)

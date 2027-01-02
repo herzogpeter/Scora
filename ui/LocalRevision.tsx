@@ -15,6 +15,7 @@ export function LocalRevision({ ctx }: { ctx: EnsembleContext }) {
   const { score, index } = ctx
   const [span, setSpan] = useState(1)
   const count = Math.min(span, score.bars.length - index)
+  const allProtected = score.bars.slice(index, index + count).every((bar) => bar.protected)
   const [applied, confirm] = useState<EnsembleContext['score']>()
   // Invalidate the entire response synchronously during a score change.
   // A note can be removed by Undo before the cleanup effect gets to run.
@@ -149,15 +150,13 @@ export function LocalRevision({ ctx }: { ctx: EnsembleContext }) {
           )}
         </select>
       </label>
-      <small>
-        Up to 12 seconds and 128 notes. Compare rendered tones and nearby releases with the mix. Pins, ties
-        and marked notes stay fixed.
-      </small>
+      <small>Up to 12 seconds and 128 notes. Protected bars, pins, ties and marked notes stay fixed.</small>
       {!busy && (
         <>
-          <button type="button" className="outlined" onClick={() => void check()}>
+          <button type="button" className="outlined" disabled={allProtected} onClick={() => void check()}>
             Listen again
           </button>
+          {allProtected && <small>Remove protection in Fix passage to request corrections.</small>}
           {score.captured && (
             <button type="button" className="outlined" onClick={() => void check('raw')}>
               Compare raw detections

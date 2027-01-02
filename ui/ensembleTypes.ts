@@ -33,6 +33,7 @@ export type EnsembleNote = {
   offset: number
 }
 export type Measure = {
+  protected?: boolean
   meter: string
   key: string
   bpm: number

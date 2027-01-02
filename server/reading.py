@@ -105,6 +105,8 @@ def _verify(source, candidate):
 
 def rewrite(request: Reading):
     source = request.score
+    if any(b.protected for b in source.bars):
+        raise ValueError("Remove bar protection before rewriting the whole score.")
     scale = {"half": 0.5, "same": 1.0, "double": 2.0}[request.rate]
     try:
         target = Measure(meter=request.meter)

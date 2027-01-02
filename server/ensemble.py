@@ -7,7 +7,7 @@ The original Baroque document remains the authority for its editorial apparatus.
 from typing import Annotated, Literal
 from uuid import uuid4
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, model_serializer, model_validator
 
 from .music import PARTS, Project, fifths, midi, offsets
 
@@ -80,6 +80,7 @@ class Symbol(Record):
 
 
 class Measure(Record):
+    protected: bool = Field(False, strict=True)
     meter: str = Field("4/4", pattern=r"^([1-9]|[12][0-9]|3[0-2])/(1|2|4|8|16|32)$")
     key: Text = "C major"
     bpm: float = Field(120, ge=10, le=500)
@@ -90,6 +91,14 @@ class Measure(Record):
     section: Text = ""
     pulses: list[float] = Field(default_factory=list, max_length=31)
     swing: float = Field(0.5, ge=0.5, le=0.75)
+
+    @model_serializer(mode="wrap")
+    def _serialize(self, handler):
+        # Keep unprotected v2 files and their original regrid fingerprints unchanged.
+        data = handler(self)
+        if not self.protected:
+            data.pop("protected", None)
+        return data
 
     @property
     def quarters(self):

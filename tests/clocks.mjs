@@ -82,6 +82,7 @@ try {
   })
   await page.getByPlaceholder('Choose a local file', { exact: true }).fill(title)
   await field('Tempo · BPM').fill('120')
+  await page.getByText('Timing, tuning and processing options', { exact: true }).click()
   await field('Estimate tuning near A440').check()
   assert(await field('A4 · Hz').isDisabled())
   await field('Later bar').fill('2')

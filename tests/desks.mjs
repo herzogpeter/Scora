@@ -28,6 +28,8 @@ try {
   await page.goto(process.env.URL)
   await click('Ensembles')
   await page.getByLabel('Recording profile').selectOption('orchestra')
+  if (!(await page.locator('.import-roster').evaluate((el) => el.open)))
+    await page.locator('.import-roster summary').first().click()
   await page.getByText('15 staves selected').waitFor()
   assert.equal(await page.locator('.ens-sections select').count(), 15)
   assert.equal(await page.locator('.ens-extras select').count(), 0)

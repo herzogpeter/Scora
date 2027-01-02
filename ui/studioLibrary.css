@@ -128,3 +128,22 @@
 .lib-head svg {
   color: var(--accent);
 }
+
+.import-disclosure {
+  border-block-start: 1px solid var(--border);
+}
+.import-disclosure > summary {
+  width: 100%;
+  padding: 13px 0;
+  cursor: pointer;
+  color: var(--accent);
+  font-size: 13px;
+}
+.import-disclosure > summary span {
+  color: var(--muted);
+  padding-left: 8px;
+  font-size: 12px;
+}
+.import-disclosure > .astra {
+  margin-block: 4px 15px;
+}

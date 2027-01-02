@@ -12,6 +12,7 @@ type Source = 'mix' | 'draft' | 'click' | 'both'
 type Part = { name: string; source: Source; reading: EnsembleScore }
 
 type Props = {
+  compact?: boolean
   performance?: Performance
   ctx: EnsembleContext
   alternative?: EnsembleScore
@@ -32,6 +33,7 @@ export function Passage({
   count,
   bounds,
   label = 'Preview',
+  compact = false,
 }: Props) {
   const { score, index } = ctx
   const range = interval(score, index, count)
@@ -150,7 +152,11 @@ export function Passage({
     }
   }
 
-  const draft: Part = { name: pulse ? 'Current' : 'Draft', reading: score, source: pulse ? mode : 'draft' }
+  const draft: Part = {
+    name: pulse ? 'Current' : compact ? 'Before' : 'Draft',
+    reading: score,
+    source: pulse ? mode : 'draft',
+  }
   const mix: Part = { name: 'Recording', reading: score, source: 'mix' }
   const other: Part | undefined =
     alternative || performance
@@ -191,7 +197,7 @@ export function Passage({
   }
   return (
     <div className="ens-passage">
-      {!pulse && score.tracks.length > 1 && (
+      {!pulse && !compact && score.tracks.length > 1 && (
         <label className="ens-check">
           <input type="checkbox" checked={solo} onChange={(e) => isolate(e.target.checked)} />
           Solo draft · {ctx.track.name} (recording stays full)
@@ -216,12 +222,13 @@ export function Passage({
         {!pulse && score.audio && button(mix)}
         {button(draft)}
         {other && button(other)}
-        {!pulse && score.audio && button({ name: 'Together', reading: score, source: 'both' })}
-        {!pulse &&
+        {!compact && !pulse && score.audio && button({ name: 'Together', reading: score, source: 'both' })}
+        {!compact &&
+          !pulse &&
           score.audio &&
           other &&
           button({ ...other, name: label + ' + recording' }, [{ ...other, source: 'both' }])}
-        {pair && button({ ...draft, name: pair.map((p) => p.name).join(' → ') }, pair)}
+        {!compact && pair && button({ ...draft, name: pair.map((p) => p.name).join(' → ') }, pair)}
       </div>
       <div className="ens-play-progress">
         <div ref={progress} />

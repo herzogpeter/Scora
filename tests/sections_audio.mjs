@@ -38,6 +38,8 @@ try {
   await profile.selectOption('piano')
   assert.equal(await mode.count(), 0)
   await profile.selectOption('orchestra')
+  if (!(await page.locator('.import-roster').evaluate((el) => el.open)))
+    await page.locator('.import-roster summary').first().click()
   assert.equal(await mode.inputValue(), 'listen')
   for (const value of ['fused', 'mix', 'sections', 'listen']) {
     await mode.selectOption(value)
@@ -108,6 +110,8 @@ try {
   await field('Order acoustic evidence').selectOption('pitch')
   await click('Library')
   await profile.selectOption('orchestra')
+  if (!(await page.locator('.import-roster').evaluate((el) => el.open)))
+    await page.locator('.import-roster summary').first().click()
   await mode.selectOption('fused')
   const mixSources = page.waitForResponse('**/api/ensemble/sources/*', { timeout: 25000 })
   await upload('Draft from mix only')

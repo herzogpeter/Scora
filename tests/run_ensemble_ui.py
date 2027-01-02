@@ -16,8 +16,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def create_fixture(projects):
-    """Provide the opening screen a single original bar, with no study or library input."""
+def create_fixture(projects, count=1):
+    """Provide original test bars, with no study or library input."""
     import numpy as np
 
     from server import audio
@@ -33,26 +33,26 @@ def create_fixture(projects):
         meter="4/4",
         bpm=120,
         tuning=440,
-        starts=[0, 2],
-        duration=2,
-        bars=[bar],
+        starts=[i * 2 for i in range(count + 1)],
+        duration=count * 2,
+        bars=[bar] * count,
     )
     folder = projects / project.id
     folder.mkdir(parents=True)
     (folder / "project.json").write_text(project.model_dump_json())
-    signal = np.zeros(2 * audio.SR, dtype=np.float32)
+    signal = np.zeros(count * 2 * audio.SR, dtype=np.float32)
     audio.save_wav(folder / "audio.wav", signal)
     audio.spectrogram(folder, signal, project.tuning)
 
 
-def test_app(site, projects):
+def test_app(site, projects, count=1):
     """Use the studio routes, with external review disabled in this process."""
     from fastapi.staticfiles import StaticFiles
 
     from server import audio, codex
     from server.main import app
 
-    create_fixture(projects)
+    create_fixture(projects, count)
 
     def offline():
         raise codex.ReviewError("Live Codex is disabled in this test.")
@@ -81,13 +81,22 @@ def test_app(site, projects):
 async def check(args, projects):
     import uvicorn
 
-    app = test_app(args.site, projects)
+    app = test_app(args.site, projects, 8 if args.case in ("phrase_assist", "corrections") else 1)
     if args.case == "astra":
-        from test_astra import Provider
+        from test_astra import Provider, draft, tone
 
         from server import codex
 
-        codex.connection = Provider(projects.parent).connect
+        # Make the independent release-focused reading differ from the initial score.
+        async def shorter(thread, data):
+            if data.get("focus") == "releases":
+                import json
+
+                return json.dumps(draft(notes=[tone(end=0.625)]))
+
+        fake = Provider(projects.parent)
+        fake.fail = shorter
+        codex.connection = fake.connect
 
         @app.middleware("http")
         async def mark_fake(request, call_next):
@@ -126,7 +135,7 @@ async def check(args, projects):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("case", choices=["clocks", "samples", "sections_audio", "astra"])
+    parser.add_argument("case", choices=["clocks", "samples", "sections_audio", "astra", "phrase_assist", "corrections"])
     parser.add_argument("--site", type=Path, required=True)
     args = parser.parse_args()
     args.site = args.site.resolve()

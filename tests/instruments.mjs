@@ -10,6 +10,8 @@ try {
   await page.goto(process.env.URL)
   await button('Ensembles').click()
   await page.getByLabel('Recording profile').selectOption('orchestra')
+  if (!(await page.locator('.import-roster').evaluate((el) => el.open)))
+    await page.locator('.import-roster summary').first().click()
   const selector = field('Instrument model')
   assert.equal(await selector.inputValue(), 'learned')
   await field('Use separate recordings for every selected part').check()
@@ -47,6 +49,8 @@ try {
   })
   for (const model of ['classic', 'learned']) {
     await page.getByLabel('Recording profile').selectOption('orchestra')
+    if (!(await page.locator('.import-roster').evaluate((el) => el.open)))
+      await page.locator('.import-roster summary').first().click()
     await selector.selectOption(model)
     await field('Choose ensemble recording').setInputFiles({
       name: 'probe.wav',

@@ -12,7 +12,7 @@ from fastapi import APIRouter, File, HTTPException, Request, UploadFile
 from pydantic import Field, StrictBool, ValidationError
 from scipy.io import wavfile
 
-from . import astra, audio, listening, recognition, recordings, studio
+from . import astra, audio, listening, reading_proposals, recognition, recordings, studio
 from .audition import plan
 from .ensemble import EnsembleScore, Record, uid
 from .ultra import write_interval
@@ -32,9 +32,12 @@ def directory(key):
     return root() / key
 
 
+def stored(key):
+    return listening.Job.model_validate_json((directory(key) / "job.json").read_bytes())
+
+
 def read(key):
-    folder = directory(key)
-    j = listening.Job.model_validate_json((folder / "job.json").read_bytes())
+    j = stored(key)
     if j.state == "running" and key not in active:
         # Reserve any unaccounted in-flight turn after a process crash.
         j.elapsed += j.active
@@ -42,7 +45,7 @@ def read(key):
         j.message = "Interrupted. The last saved readings are available."
         j.active = 0
         j.ticket = uid()
-        j.save(folder)
+        j.save(directory(key))
     return j
 
 
@@ -142,7 +145,7 @@ class Revisit(Record):
     project: str
     revision: int
     index: int = Field(ge=0)
-    count: int = Field(ge=1, le=2)
+    count: int = Field(ge=1, le=8)
     options: astra.Options
 
 
@@ -160,8 +163,8 @@ def revisit(req: Revisit):
     ):
         raise HTTPException(422, "Choose recorded bars with their current instrument roster.")
     a, z = score.bars[req.index].start, score.bars[req.index + req.count - 1].end
-    if not 0.25 <= z - a <= 12:
-        raise HTTPException(422, "Select one or two bars lasting 0.25–12 seconds.")
+    if not 0.25 <= z - a <= astra.WINDOW:
+        raise HTTPException(422, f"Select up to eight bars lasting 0.25–{astra.WINDOW} seconds.")
     root().mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=root()) as td:
         folder = Path(td)
@@ -272,19 +275,20 @@ class Choice(Record):
     reader: int = Field(0, ge=0, lt=3)
     version: int | None = Field(None, ge=0, le=5)
 
+    def draft(self, passage):
+        try:
+            versions = passage.readers[self.reader].versions
+            return versions[self.version if self.version is not None else -1].draft
+        except IndexError:
+            raise HTTPException(422, "No saved draft here yet. Choose a completed passage.") from None
+
 
 def selected(j, choice):
     parts = []
     for i, p in enumerate(j.passages):
         if choice.passage is not None and i != choice.passage:
             continue
-        try:
-            item = p.readers[choice.reader].versions[
-                choice.version if choice.version is not None else -1
-            ]
-        except IndexError:
-            raise HTTPException(422, "No saved draft here yet. Choose a completed passage.") from None
-        draft = item.draft
+        draft = choice.draft(p)
         if choice.passage is not None:
             # Clip at the selected boundaries for isolated listening only.
             draft = astra.clipped(draft)
@@ -306,6 +310,30 @@ def preview(key: str, choice: Choice):
     score = selected(j, choice)
     score.id = j.project or j.published
     return score
+
+
+class ProposalRequest(Record):
+    project: str
+    revision: int = Field(strict=True, ge=0)
+    choice: Choice
+
+
+@router.post("/{key}/proposals")
+def proposals(key: str, req: ProposalRequest):
+    """Convert one independent, saved reading to local suggestions. Never open Codex or save."""
+    j = stored(key)
+    if not j.project or j.project != req.project or len(j.passages) != 1:
+        raise HTTPException(409, "Comparison only. Choose a reading prepared for this score.")
+    if j.state == "running" or key in active:
+        raise HTTPException(409, "Wait for the reading to finish or stop listening first.")
+    score = studio.load(j.project)
+    if req.revision != j.revision or req.revision != score.revision:
+        raise HTTPException(409, "Comparison only. The score changed. Prepare a new reading.")
+    other = selected(j, req.choice)
+    try:
+        return reading_proposals.compare(score, other, req.choice.draft(j.passages[0]))
+    except (ValueError, listening.codex.ReviewError) as exc:
+        raise HTTPException(422, f"Comparison only. {exc}") from None
 
 
 @router.post("/{key}/open")

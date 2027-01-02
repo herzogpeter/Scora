@@ -117,7 +117,8 @@ def proposals(req: Passage, folder: Path):
         for n in b.notes:
             track = tracks[n.track]
             if (
-                n.locked
+                b.protected
+                or n.locked
                 or n.lyric
                 or n.tie
                 or n.technique
