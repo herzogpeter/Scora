@@ -1,5 +1,7 @@
-import { useEffect, useState, type FormEvent } from 'react'
-import { AudioLines, FileAudio } from 'lucide-react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { flushSync } from 'react-dom'
+import { LocalListen, type Sample } from './FirstListen'
+import { AudioLines, FileAudio, Headphones } from 'lucide-react'
 import type { Profile, EnsembleScore, Track } from './ensembleTypes'
 import { json, keys } from './model'
 import { LaterAnchor, readClock } from './RecordingClock'
@@ -26,11 +28,11 @@ const sectionOptions = [
   { key: 'mix', label: 'Mix only', help: 'Transcribe the original mix without creating listening tracks.' },
 ]
 type Decoders = { profiles: string[]; demucs: boolean; split: string[]; extras?: Track[] }
-type Progress = { percent: number; message: string; error?: string; score?: EnsembleScore }
+type Progress = { percent: number; message: string; error?: string; score?: EnsembleScore; sample?: Sample }
 type Props = {
   profiles: Profile[]
   busy: boolean
-  launch: (fn: () => Promise<EnsembleScore>) => Promise<void>
+  launch: (fn: () => Promise<EnsembleScore | undefined>) => Promise<void>
 }
 function desks(track: Track) {
   return [
@@ -136,6 +138,11 @@ export function EnsembleImport({ profiles, busy, launch }: Props) {
   const [mode, setMode] = useState<Mode>('local')
   const [range, selectRange] = useState(false)
   const [job, setJob] = useState<Job>()
+  const [historyOpen, setHistoryOpen] = useState(false)
+  const formRef = useRef<HTMLFormElement>(null)
+  const [testStart, setTestStart] = useState<number>()
+  const [sample, showSample] = useState<{ id: string; start: number; sample: Sample }>()
+  const testing = testStart != null
   const [preparing, prepare] = useState(false)
   const [problem, notice] = useState('')
   const local = mode === 'local'
@@ -174,11 +181,51 @@ export function EnsembleImport({ profiles, busy, launch }: Props) {
   const unfilled = useIsolated ? picked.filter((id) => !stems[id]?.size).length : 0
   const missing = orchestra && (!picked.length || unfilled > 0)
   const canSplit = Boolean(profile && decoders?.split.includes(profile.id))
+  function back() {
+    setHistoryOpen(false)
+    showSample(undefined)
+    setJob(undefined)
+    setTestStart(undefined)
+    notice('')
+  }
+  function useSettings() {
+    // Re-submit the original scope through the usual validation and consent screen.
+    flushSync(back)
+    formRef.current?.requestSubmit()
+  }
+  const scope = range ? 'selected passage' : 'whole recording'
+  const testButton = (
+    <button
+      type="button"
+      className="outlined"
+      disabled={!file || missing}
+      onClick={() => {
+        const data = new FormData(formRef.current!)
+        setTestStart(Number(data.get('clip_start')) || 0)
+        notice('')
+      }}
+    >
+      <Headphones /> Test my settings
+    </button>
+  )
+
   function send(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
-    if (!profile || !file || busy || missing) return
+    if (!profile || !file || busy || missing || historyOpen || preparing || job || sample) return
+    notice('')
     const form = new FormData(e.currentTarget)
     const quick = (e.nativeEvent as SubmitEvent).submitter?.getAttribute('name') === 'quick'
+    if (testing) {
+      const start = Number(form.get('test_start'))
+      const end = Math.min(Number(form.get('clip_end')) || 1800, start + Number(form.get('test_duration')))
+      if (start < Number(form.get('clip_start')) || end - start < 0.25) {
+        notice('Choose a test start inside your audio selection with at least 0.25 seconds remaining.')
+        return
+      }
+      form.set('clip_start', String(start))
+      form.set('clip_end', String(end))
+      form.set('test', 'true')
+    }
     form.set('file', file)
     form.set('profile', profile.id)
     form.set('section_mode', orchestra && !useIsolated && !quick ? sectionMode.key : 'mix')
@@ -188,9 +235,7 @@ export function EnsembleImport({ profiles, busy, launch }: Props) {
     form.set('split', String(!!(!quick && separate && canSplit && decoders?.demucs)))
     if (estimate) form.set('tuning', '0')
     if (mode !== 'local') {
-      if (preparing || job) return
       prepare(true)
-      notice('')
       void prepareAstra(mode, form, orchestra ? picked : undefined)
         .then(setJob)
         .catch((e) => notice(e.message))
@@ -208,6 +253,11 @@ export function EnsembleImport({ profiles, busy, launch }: Props) {
         while (true) {
           const task = await json<Progress>('ensemble/jobs/' + id, { cache: 'no-store' })
           if (task.error) throw Error(task.error)
+          if (task.sample) {
+            if (!testing) throw Error('Expected a full local draft.')
+            showSample({ id, start: Number(form.get('clip_start')), sample: task.sample })
+            return
+          }
           if (task.score) return task.score
           report(task)
           await new Promise((resolve) => setTimeout(resolve, 550))
@@ -223,12 +273,16 @@ export function EnsembleImport({ profiles, busy, launch }: Props) {
     <section>
       <div className="lib-head">
         <AudioLines />
-        Transcribe recording<span>{local ? 'Up to 30 min' : 'Up to 5 min selected'} · 1 GiB</span>
+        Transcribe recording
+        {!historyOpen && !job && !sample && !progress && (
+          <span>{local ? 'Up to 30 min' : 'Up to 5 min selected'} · 1 GiB</span>
+        )}
       </div>
       {error ? (
         <p role="alert">{error}</p>
       ) : (
         <form
+          ref={formRef}
           onSubmit={send}
           onInvalidCapture={(e) => {
             if (e.target instanceof HTMLElement) {
@@ -240,7 +294,10 @@ export function EnsembleImport({ profiles, busy, launch }: Props) {
             }
           }}
         >
-          <fieldset disabled={busy || !profile || preparing || !!job}>
+          <fieldset
+            hidden={historyOpen || !!job || !!sample || !!progress}
+            disabled={historyOpen || busy || !profile || preparing || !!job || !!sample}
+          >
             <div className="lib-form">
               <label>
                 Recording profile
@@ -263,6 +320,7 @@ export function EnsembleImport({ profiles, busy, launch }: Props) {
                     const f = e.target.files?.[0]
                     if (f) {
                       if (file) attach({})
+                      back()
                       choose(f)
                       name(f.name.replace(/\.[^.]+$/, '').slice(0, 140))
                     }
@@ -287,7 +345,7 @@ export function EnsembleImport({ profiles, busy, launch }: Props) {
                 mode={mode}
                 change={(m) => {
                   setMode(m)
-                  notice('')
+                  back()
                 }}
               />
               <label>
@@ -295,7 +353,10 @@ export function EnsembleImport({ profiles, busy, launch }: Props) {
                 <select
                   aria-label="Audio scope"
                   value={range ? 'clip' : 'all'}
-                  onChange={(e) => selectRange(e.target.value === 'clip')}
+                  onChange={(e) => {
+                    selectRange(e.target.value === 'clip')
+                    back()
+                  }}
                 >
                   <option value="all">Whole recording</option>
                   <option value="clip">Selected passage</option>
@@ -438,12 +499,14 @@ export function EnsembleImport({ profiles, busy, launch }: Props) {
                   <summary>Listening budget and musical guidance</summary>
                   <RemoteSettings mode={mode} />
                 </details>
-                <div className="lib-form">
-                  <button type="submit" className="primary" disabled={!file || missing}>
-                    {preparing ? 'Preparing…' : 'Prepare locally'}
-                  </button>
-                  <p>Check the selection and time limit before sending any audio.</p>
-                </div>
+                {!testing && (
+                  <div className="lib-form">
+                    <button type="submit" className="primary" disabled={!file || missing}>
+                      {preparing ? 'Preparing…' : 'Prepare locally'}
+                    </button>
+                    {testButton}
+                  </div>
+                )}
               </>
             ) : (
               <>
@@ -543,17 +606,63 @@ export function EnsembleImport({ profiles, busy, launch }: Props) {
                     )}
                   </div>
                 </details>
-                <div className="lib-form">
-                  <button className="primary" disabled={!file || !profile || missing} type="submit">
-                    <AudioLines /> Transcribe
-                  </button>
-                  {orchestra && !useIsolated && sectionMode.key !== 'mix' && (
-                    <button className="outlined" name="quick" type="submit" disabled={!file || missing}>
-                      Draft from mix only
+                {!testing && (
+                  <div className="lib-form">
+                    <button className="primary" disabled={!file || !profile || missing} type="submit">
+                      <AudioLines /> Transcribe
                     </button>
-                  )}
-                </div>
+                    {testButton}
+                    {orchestra && !useIsolated && sectionMode.key !== 'mix' && (
+                      <button className="outlined" name="quick" type="submit" disabled={!file || missing}>
+                        Draft from mix only
+                      </button>
+                    )}
+                  </div>
+                )}
               </>
+            )}
+            {testing && (
+              <div className="listen-test">
+                <h3>Test my settings</h3>
+                <p>
+                  Choose a busy section{range ? ' inside your selection' : ''}. Enter seconds from the start
+                  of the recording.
+                </p>
+                <div className="lib-form">
+                  <label>
+                    Start at · s
+                    <input
+                      type="number"
+                      name="test_start"
+                      min={0}
+                      max={1799.75}
+                      step="any"
+                      required
+                      defaultValue={testStart}
+                      autoFocus
+                    />
+                  </label>
+                  <label>
+                    Length
+                    <select aria-label="Length" name="test_duration" defaultValue="15">
+                      <option value="15">15 sec</option>
+                      <option value="20">20 sec</option>
+                    </select>
+                  </label>
+                  <button className="primary" type="submit" disabled={!file || missing}>
+                    {preparing ? 'Preparing…' : local ? 'Run test' : 'Prepare test'}
+                  </button>
+                  <button type="button" className="link" onClick={back}>
+                    Cancel
+                  </button>
+                </div>
+                <p>
+                  {local
+                    ? 'This test stays local and creates no project.'
+                    : 'A separate Astra run. Review the clip and approve usage before sending.'}{' '}
+                  Timing guidance is relative to this clip.
+                </p>
+              </div>
             )}
           </fieldset>
           {progress && (
@@ -581,7 +690,32 @@ export function EnsembleImport({ profiles, busy, launch }: Props) {
         </form>
       )}
       {problem && <p role="alert">{problem}</p>}
-      <Sessions initial={job} launch={launch} close={() => setJob(undefined)} />
+      {sample ? (
+        <>
+          <LocalListen {...sample} />
+          <div className="lib-form">
+            <button type="button" className="primary" onClick={useSettings}>
+              Transcribe {scope}
+            </button>
+            <button type="button" className="link" onClick={back}>
+              Back to settings
+            </button>
+          </div>
+        </>
+      ) : (
+        !progress &&
+        !preparing && (
+          <Sessions
+            key={job?.id}
+            initial={job}
+            onHistoryOpen={() => setHistoryOpen(true)}
+            launch={launch}
+            close={back}
+            useSettings={job?.test ? useSettings : undefined}
+            scope={scope}
+          />
+        )
+      )}
     </section>
   )
 }

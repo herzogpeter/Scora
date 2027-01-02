@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import type { EnsembleContext } from './Ensemble'
 import type { EnsembleScore } from './ensembleTypes'
-import { json, send } from './model'
+import { json, send, time } from './model'
+import { FirstListen, type Signals } from './FirstListen'
 import { Passage } from './Passage'
 import { WrittenComparison } from './ReadingPanel'
 import { barAt } from './passageTiming'
@@ -19,7 +20,7 @@ export type Mode = keyof typeof modes
 type Remote = Exclude<Mode, 'local'>
 const minutes = { quick: 10, studio: 40, meticulous: 60 }
 const focus = ['full', 'rhythm', 'instruments', 'missed notes', 'releases']
-const guide = {
+const guide: Record<string, [string, string]> = {
   meter: ['Meter', '4/4'],
   bpm: ['Tempo · BPM', '120'],
   key: ['Key', 'C major'],
@@ -32,7 +33,7 @@ type Version = {
   phase: string
   summary: string
   notes: number
-  issues: { at?: number; flags: string[] }[]
+  issues: { note?: number; at?: number; flags: string[] }[]
   meter: string
   bpm: number
   first: number
@@ -50,6 +51,7 @@ type Difference = {
 }
 type Reader = { calls: number; seconds: number; tokens: number | null; versions: Version[] }
 type Part = {
+  signals: Signals | null
   initial: { only_first: number; only_other: number; clocks: string[]; examples: Difference[] }[]
   start: number
   end: number
@@ -68,6 +70,7 @@ type Settings = {
   timbre: boolean
 }
 export type Job = {
+  test?: boolean
   id: string
   title: string
   offset: number
@@ -290,6 +293,7 @@ export async function prepareAstra(mode: Remote, data: FormData, parts?: string[
     if (supplied?.version !== 2) throw Error('Choose Ensemble v2 Score JSON.')
   }
   input.set('file', data.get('file') as File)
+  if (data.has('test')) input.set('test', 'true')
   input.set(
     'settings',
     new Blob(
@@ -317,16 +321,22 @@ export function Sessions({
   launch,
   close,
   history = false,
+  onHistoryOpen,
+  useSettings,
+  scope,
 }: {
   ctx?: EnsembleContext
   initial?: Job
   launch?: Launch
   close?: () => void
   history?: boolean
+  onHistoryOpen?: () => void
+  useSettings?: () => void
+  scope?: string
 }) {
   const [job, set] = useState(initial)
   const [list, items] = useState<
-    { id: string; title: string; mode: Remote; state: string; offset: number; end: number }[]
+    { id: string; title: string; mode: Remote; test?: boolean; state: string; offset: number; end: number }[]
   >([])
   const [error, fail] = useState('')
   const [working, busy] = useState(false)
@@ -465,10 +475,14 @@ export function Sessions({
                 className="ens-cue"
                 onClick={() =>
                   json<Job>(api + r.id, { cache: 'no-store' })
-                    .then(set)
+                    .then((j) => {
+                      set(j)
+                      onHistoryOpen?.()
+                    })
                     .catch((e) => fail(e.message))
                 }
               >
+                {r.test && 'Settings test · '}
                 {r.title} · {modes[r.mode]} · {r.offset.toFixed(2)}–{r.end.toFixed(2)} s · {r.state}
               </button>
             ))
@@ -481,18 +495,13 @@ export function Sessions({
   const canRun = ['ready', 'paused'].includes(job.state) && !running
   const available = job.passages.every((p) => p.readers[0].versions.length > 0)
   const bar = ctx?.score.bars[ctx.index]
-  return (
-    <div className="astra astra-job" aria-label="Listening session">
-      <strong>
-        {modes[o.mode]} · {job.title}
-      </strong>
+  const settingsSummary = (
+    <>
       <small>
         Source {job.offset.toFixed(3)}–{(last.end + job.offset).toFixed(3)} s · {job.passages.length}{' '}
-        passage(s) · {o.listeners} listener(s) each · up to {job.per_reader} min per listener per passage
+        {job.passages.length === 1 ? 'passage' : 'passages'} · {o.listeners}{' '}
+        {o.listeners === 1 ? 'listener' : 'listeners'} · up to {job.per_reader} min per listener per passage
       </small>
-      <strong>
-        Job cap {job.budget} min · {Math.ceil(job.elapsed)} s used
-      </strong>
       <small>
         {o.focus} · roster {o.roster} · {job.parts.join(', ')}
       </small>
@@ -501,14 +510,30 @@ export function Sessions({
       )}
       {Object.entries(o.guidance).map(([k, g]) => (
         <small key={k}>
-          {k} · {g.use} · {g.value}
+          {guide[k]?.[0] ?? k} · {g.use} · {g.value}
         </small>
       ))}
       <small>
         Supplied score · {o.reference === 'auto' ? 'none' : o.reference} · instrument check{' '}
         {o.timbre ? 'on' : 'off'}
       </small>
-      <span role="status">{job.message}</span>
+    </>
+  )
+  return (
+    <div className="astra astra-job" aria-label="Listening session">
+      <div className="listen-top">
+        <strong>
+          {job.test && 'Settings test · '}
+          {modes[o.mode]} · {job.title}
+        </strong>
+        <small>
+          {job.elapsed > 0 && time(Math.floor(job.elapsed)) + ' elapsed · '}
+          {job.budget} min limit
+        </small>
+      </div>
+      {(canRun || !launch) && settingsSummary}
+      <span role="status">{working && job.state !== 'running' ? 'Starting Astra…' : job.message}</span>
+      {launch && <FirstListen key={job.id} job={job} running={running} />}
       {canRun && (
         <>
           <small>
@@ -538,14 +563,24 @@ export function Sessions({
       )}
       {running && (
         <button type="button" className="outlined" onClick={() => void stop(job)}>
-          Stop listening
+          {launch ? 'Stop transcription' : 'Stop listening'}
         </button>
       )}
       {error && <small role="alert">{error}</small>}
       {available && !running && (
-        <button type="button" className="outlined" onClick={() => void open(job, {})}>
-          {action} latest draft
-        </button>
+        <div className="astra-line">
+          {useSettings && (
+            <button type="button" className="primary" onClick={useSettings}>
+              Prepare {scope}
+            </button>
+          )}
+          <button type="button" className="outlined" onClick={() => void open(job, {})}>
+            {action} {job.test ? 'test draft' : 'latest draft'}
+          </button>
+        </div>
+      )}
+      {available && !running && useSettings && (
+        <small>The next run starts fresh with your original settings and requires separate approval.</small>
       )}
       {preview && ctx && bar && bar.end > preview.start && bar.start < preview.end && (
         <>
@@ -575,78 +610,82 @@ export function Sessions({
           <WrittenComparison ctx={ctx} alternative={preview.score} />
         </>
       )}
-      {job.passages.map((part, i) => (
-        <details key={i}>
-          <summary>
-            Passage {i + 1} · {(job.offset + part.start).toFixed(2)}–{(job.offset + part.end).toFixed(2)} s ·{' '}
-            {part.done ? 'reviewed' : part.readers[0].versions.length ? 'draft saved' : 'pending'}
-          </summary>
-          {[part.initial ?? [], part.disagreements].map((group, stage) =>
-            group.map((d, k) => (
-              <details key={stage + '-' + k}>
-                <summary>
-                  {stage === 0 ? 'Independent drafts' : 'Before reconciliation'} · first only {d.only_first},
-                  reader {k + 2} only {d.only_other}
-                </summary>
-                <small>Clock differences · {d.clocks.join(', ') || 'none'}. Up to 12 examples each.</small>
-                {d.examples.map((e, i) => (
-                  <small key={i}>
-                    Reader {e.side === 'first' ? 1 : k + 2} · {job.parts[e.staff]} · voice {e.voice} · MIDI{' '}
-                    {e.pitch} {e.cents !== 0 && e.cents + ' cents'} · {e.start.toFixed(3)}–{e.end.toFixed(3)}{' '}
-                    s × {e.copies}
-                  </small>
-                ))}
-              </details>
-            ))
-          )}
-          {part.readers.map((r, k) => (
-            <div className="astra" key={k}>
-              <strong>
-                Listener {k + 1} · {r.calls} turns · {Math.ceil(r.seconds)} s
-              </strong>
-              <small>{r.tokens == null ? 'Token usage unavailable' : r.tokens + ' reported tokens'}</small>
-              {r.versions.map((v, n) => (
-                <div className="astra-version" key={n}>
-                  <strong>
-                    {v.phase} · {v.notes} notes · {v.meter} · ♩ {v.bpm}
-                  </strong>
-                  <small>
-                    Downbeat +{v.first} s · {v.summary}
-                  </small>
-                  {v.clock.map((flag) => (
-                    <small key={flag}>{flag}</small>
+      <details className="astra-info">
+        <summary>Passage details{!canRun && launch && ' and settings'}</summary>
+        {!canRun && launch && settingsSummary}
+        {job.passages.map((part, i) => (
+          <details key={i}>
+            <summary>
+              Passage {i + 1} · {(job.offset + part.start).toFixed(2)}–{(job.offset + part.end).toFixed(2)} s
+              · {part.done ? 'reviewed' : part.readers[0].versions.length ? 'draft saved' : 'pending'}
+            </summary>
+            {[part.initial ?? [], part.disagreements].map((group, stage) =>
+              group.map((d, k) => (
+                <details key={stage + '-' + k}>
+                  <summary>
+                    {stage === 0 ? 'Independent drafts' : 'Before reconciliation'} · first only {d.only_first}
+                    , reader {k + 2} only {d.only_other}
+                  </summary>
+                  <small>Clock differences · {d.clocks.join(', ') || 'none'}. Up to 12 examples each.</small>
+                  {d.examples.map((e, i) => (
+                    <small key={i}>
+                      Reader {e.side === 'first' ? 1 : k + 2} · {job.parts[e.staff]} · voice {e.voice} · MIDI{' '}
+                      {e.pitch} {e.cents !== 0 && e.cents + ' cents'} · {e.start.toFixed(3)}–
+                      {e.end.toFixed(3)} s × {e.copies}
+                    </small>
                   ))}
-                  {v.issues.length > 0 && (
-                    <details>
-                      <summary>{v.issues.length} flags</summary>
-                      {v.issues.map((x, k) => (
-                        <small key={k}>
-                          {x.at != null ? '+' + x.at.toFixed(3) + ' s · ' : ''}
-                          {x.flags.join(', ')}
-                        </small>
-                      ))}
-                    </details>
-                  )}
-                  <button
-                    type="button"
-                    disabled={running}
-                    className="link"
-                    onClick={() => void open(job, { passage: i, reader: k, version: n })}
-                  >
-                    {action} this passage
-                  </button>
-                </div>
-              ))}
-            </div>
-          ))}
-        </details>
-      ))}
-      {launch && (
-        <small>
-          Opening a draft makes a separate local project. With a locked or pinned reference, open the
-          preserved score and compare readings in Assist.
-        </small>
-      )}
+                </details>
+              ))
+            )}
+            {part.readers.map((r, k) => (
+              <div className="astra" key={k}>
+                <strong>
+                  Listener {k + 1} · {r.calls} turns · {Math.ceil(r.seconds)} s
+                </strong>
+                <small>{r.tokens == null ? 'Token usage unavailable' : r.tokens + ' reported tokens'}</small>
+                {r.versions.map((v, n) => (
+                  <div className="astra-version" key={n}>
+                    <strong>
+                      {v.phase} · {v.notes} notes · {v.meter} · ♩ {v.bpm}
+                    </strong>
+                    <small>
+                      Downbeat +{v.first} s · {v.summary}
+                    </small>
+                    {v.clock.map((flag) => (
+                      <small key={flag}>{flag}</small>
+                    ))}
+                    {v.issues.length > 0 && (
+                      <details>
+                        <summary>{v.issues.length} flags</summary>
+                        {v.issues.map((x, k) => (
+                          <small key={k}>
+                            {x.at != null ? '+' + x.at.toFixed(3) + ' s · ' : ''}
+                            {x.flags.join(', ')}
+                          </small>
+                        ))}
+                      </details>
+                    )}
+                    <button
+                      type="button"
+                      disabled={running}
+                      className="link"
+                      onClick={() => void open(job, { passage: i, reader: k, version: n })}
+                    >
+                      {action} this passage
+                    </button>
+                  </div>
+                ))}
+              </div>
+            ))}
+          </details>
+        ))}
+        {launch && (
+          <small>
+            Opening a draft makes a separate local project. With a locked or pinned reference, open the
+            preserved score and compare readings in Assist.
+          </small>
+        )}
+      </details>
       {!running && (
         <button
           type="button"
@@ -658,7 +697,7 @@ export function Sessions({
             close?.()
           }}
         >
-          Close session
+          {useSettings ? 'Back to settings' : 'Close session'}
         </button>
       )}
     </div>

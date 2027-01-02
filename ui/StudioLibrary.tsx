@@ -31,7 +31,7 @@ export function StudioLibrary({ aria, exit }: { aria: Project; exit: () => void 
         .then(setItems)
         .catch((e) => warn(e.message))
   }, [score])
-  async function launch(fn: () => Promise<EnsembleScore>) {
+  async function launch(fn: () => Promise<EnsembleScore | undefined>) {
     if (busy) return
     warn('')
     setBusy(true)

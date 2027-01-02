@@ -3,10 +3,13 @@
 import asyncio
 import json
 import time
+from collections import defaultdict
 from pathlib import Path
 
+import numpy as np
 from pydantic import ValidationError
 from scipy.io import wavfile
+from scipy.optimize import linear_sum_assignment
 
 from . import astra, codex
 from .ensemble import Record, Track, uid
@@ -32,6 +35,7 @@ class Version(Record):
     draft: astra.Draft
     issues: list[dict] = []
     clock: list[str] = []
+    checked: bool = False
 
 
 class Reader(Record):
@@ -46,6 +50,29 @@ class Reader(Record):
         )
 
 
+def _agreement(left, right):
+    """Match each onset once, preferring the same staff for ambiguous unisons."""
+
+    def by_pitch(draft):
+        groups = defaultdict(list)
+        for n in draft.notes:
+            groups[n.pitch].append((n.start, n.staff))
+        return groups
+
+    a, b = by_pitch(left), by_pitch(right)
+    matched = reassigned = 0
+    for pitch in a.keys() & b.keys():
+        start, staff = np.asarray(a[pitch]).T
+        other_start, other_staff = np.asarray(b[pitch]).T
+        # Skipping a valid pair must cost more than every possible staff change.
+        valid = np.abs(start[:, None] - other_start) <= 0.080 + 1e-9
+        costs = np.where(valid, staff[:, None] != other_staff, min(valid.shape) + 1)
+        pairs = costs[linear_sum_assignment(costs)]
+        matched += int(np.count_nonzero(pairs <= 1))
+        reassigned += int(np.count_nonzero(pairs == 1))
+    return matched, reassigned
+
+
 class Passage(Record):
     start: float
     end: float
@@ -53,6 +80,37 @@ class Passage(Record):
     done: bool = False
     disagreements: list[dict] = []
     initial: list[dict] = []
+
+    def signals(self):
+        if not self.readers or any(not r.versions for r in self.readers):
+            return None
+        versions = self.readers[0].versions
+        result = dict(
+            checked=versions[-1].checked,
+            stable=self.readers[0].stable() if len(versions) > 1 else None,
+            timing=None,
+            matched=None,
+            compared=None,
+            reassigned=None,
+        )
+        if len(self.readers) > 1:
+            # Revisions can converge. Compare only independent, saved first answers.
+            first = versions[0].draft
+            timing = True
+            matched = compared = reassigned = 0
+            for reader in self.readers[1:]:
+                other = reader.versions[0].draft
+                timing &= (
+                    first.meter == other.meter
+                    and abs(first.bpm - other.bpm) <= first.bpm * 0.02 + 1e-9
+                    and abs(first.first - other.first) <= 0.1 + 1e-9
+                )
+                pairs, moved = _agreement(first, other)
+                matched += pairs
+                compared += max(len(first.notes), len(other.notes))
+                reassigned += moved
+            result.update(timing=timing, matched=matched, compared=compared, reassigned=reassigned)
+        return result
 
 
 class Job(Record):
@@ -64,6 +122,7 @@ class Job(Record):
     preferred: list[int] = []
     offset: float
     passages: list[Passage]
+    test: bool = False
     project: str | None = None
     revision: int | None = None
     published: str | None = None
@@ -90,6 +149,7 @@ class Job(Record):
         info.update(self.limits(), parts=[t.name for t in self.tracks], passages=[])
         for part in self.passages:
             row = part.model_dump(exclude={"readers"})
+            row["signals"] = part.signals()
             row["readers"] = []
             for reader in part.readers:
                 entry = reader.model_dump(exclude={"versions"})
@@ -207,9 +267,12 @@ class Journal:
                 allowance = min(self.end - start, self.cap - reader.seconds)
                 if allowance <= 0:
                     raise TimeoutError
-                job.message = (
-                    f"Passage {index + 1}/{len(job.passages)} · listener {number + 1} · {phase}"
-                )
+                action = {"draft": "Listening to", "revise": "Reviewing", "reconcile": "Reconciling"}[
+                    phase
+                ]
+                job.message = f"{action} passage {index + 1} of {len(job.passages)}"
+                if opts.listeners > 1:
+                    job.message += f" · listener {number + 1} of {opts.listeners}"
                 # Reserve the entire remaining allowance on disk. A hard crash
                 # cannot reset the timer on the next explicitly authorized run.
                 job.active = allowance
@@ -271,6 +334,7 @@ class Journal:
                     job.title,
                 )
                 version.clock = astra.clock_checks(part, version.draft)
+                version.checked = True
 
             for number, reader in enumerate(p.readers):
                 while True:
@@ -309,7 +373,8 @@ class Journal:
                         if self.end <= time.monotonic():
                             raise TimeoutError
                         await self.passage(i)
-            j.state, j.message = "complete", "Review the readings. No changes applied."
+            j.state = "complete"
+            j.message = "Test complete." if j.test else "Review the readings. No changes applied."
         except asyncio.CancelledError:
             j.state, j.message = "paused", "Stopped. Material already sent cannot be recalled."
             raise

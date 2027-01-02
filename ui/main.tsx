@@ -1,5 +1,5 @@
 import { createRoot } from 'react-dom/client'
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import {
   AudioLines,
   Check,
@@ -46,7 +46,6 @@ import '@fontsource-variable/source-serif-4/wght-italic.css'
 import '@fontsource/ibm-plex-mono/latin-400.css'
 import '@fontsource/bravura'
 import './style.css'
-import { StudioLibrary } from './StudioLibrary'
 import { Chart, Waveform } from './Chart'
 import { Print } from './Print'
 import { LocalPass } from './LocalPass'
@@ -68,6 +67,8 @@ import {
   type Report,
   type Session,
 } from './model'
+
+const StudioLibrary = lazy(() => import('./StudioLibrary').then((m) => ({ default: m.StudioLibrary })))
 
 function App() {
   const [session, set] = useState<Session>()
@@ -290,7 +291,18 @@ function Studio({
       </button>
     )
   }
-  if (modal === 'ensemble') return <StudioLibrary aria={p} exit={close} />
+  if (modal === 'ensemble')
+    return (
+      <Suspense
+        fallback={
+          <div role="status" className="splash">
+            Opening Ensembles…
+          </div>
+        }
+      >
+        <StudioLibrary aria={p} exit={close} />
+      </Suspense>
+    )
   return (
     <div className="studio">
       <audio ref={tr.audio} src={tr.src} preload="auto" />

@@ -82,13 +82,18 @@ async def check(args, projects):
     import uvicorn
 
     app = test_app(args.site, projects, 8 if args.case in ("phrase_assist", "corrections") else 1)
-    if args.case == "astra":
+    if args.case in ("astra", "first_listen"):
         from test_astra import Provider, draft, tone
 
         from server import codex
 
+        previewed = asyncio.Event()
+
         # Make the independent release-focused reading differ from the initial score.
         async def shorter(thread, data):
+            if args.case == "first_listen" and data["phase"] == "revise":
+                # Exercise actual polling and in-progress playback, even on a fast machine.
+                await asyncio.wait_for(previewed.wait(), timeout=15)
             if data.get("focus") == "releases":
                 import json
 
@@ -101,6 +106,8 @@ async def check(args, projects):
         @app.middleware("http")
         async def mark_fake(request, call_next):
             response = await call_next(request)
+            if "/transcriptions/" in request.url.path and request.url.path.endswith("/draft"):
+                previewed.set()
             response.headers["x-scora-test-provider"] = "fake"
             return response
 
@@ -135,7 +142,18 @@ async def check(args, projects):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("case", choices=["clocks", "samples", "sections_audio", "astra", "phrase_assist", "corrections"])
+    parser.add_argument(
+        "case",
+        choices=[
+            "clocks",
+            "samples",
+            "sections_audio",
+            "astra",
+            "first_listen",
+            "phrase_assist",
+            "corrections",
+        ],
+    )
     parser.add_argument("--site", type=Path, required=True)
     args = parser.parse_args()
     args.site = args.site.resolve()

@@ -6,9 +6,11 @@ import re
 import shutil
 import subprocess
 import tempfile
+from io import BytesIO
 from pathlib import Path
+from typing import Literal
 
-from fastapi import APIRouter, File, HTTPException, Request, UploadFile
+from fastapi import APIRouter, File, Form, HTTPException, Request, Response, UploadFile
 from pydantic import Field, StrictBool, ValidationError
 from scipy.io import wavfile
 
@@ -87,7 +89,7 @@ def stage_reference(folder, job, score):
 
 
 @router.post("/prepare")
-def prepare(file: UploadFile, settings: str | UploadFile = File(...)):
+def prepare(file: UploadFile, settings: str | UploadFile = File(...), test: bool = Form(False)):
     """Decode and display the exact scope. No model discovery or sign-in here."""
     if not file.size or file.size > recordings.LIMIT:
         raise HTTPException(413, "Choose one recording up to 1 GiB.")
@@ -98,6 +100,8 @@ def prepare(file: UploadFile, settings: str | UploadFile = File(...)):
             settings = settings.file.read()
         selection = astra.Selection.model_validate_json(settings)
         opts = selection.options
+        if test and (selection.end is None or selection.end > selection.start + 20):
+            raise ValueError("Choose up to 20 seconds to test these settings.")
         if selection.start and not selection.end:
             raise ValueError("Specify the end of the excerpt.")
         if selection.end and selection.end - selection.start > astra.MAX_SECONDS:
@@ -117,7 +121,7 @@ def prepare(file: UploadFile, settings: str | UploadFile = File(...)):
             with (folder / "upload").open("wb") as output:
                 shutil.copyfileobj(file.file, output)
             mix, _ = recordings.pcm(
-                folder, preserve=True, selection=clip, limit_seconds=astra.MAX_SECONDS
+                folder, preserve=True, selection=clip, limit_seconds=astra.MAX_SECONDS, test=test
             )
             (folder / "upload").unlink()
             j = listening.make(
@@ -128,6 +132,7 @@ def prepare(file: UploadFile, settings: str | UploadFile = File(...)):
                 len(mix) / audio.SR,
                 selection.start,
                 preferred,
+                test=test,
             )
             if selection.supplied:
                 stage_reference(folder, j, selection.supplied)
@@ -213,6 +218,7 @@ def jobs(project: str | None = None):
                 mode=j.options.mode,
                 offset=j.offset,
                 end=j.offset + j.passages[-1].end,
+                test=j.test,
             )
         )
     return out
@@ -221,6 +227,41 @@ def jobs(project: str | None = None):
 @router.get("/{key}")
 def status(key: str):
     return read(key).public()
+
+
+@router.get("/{key}/listen/{passage}/{version}/{kind}")
+def listen(key: str, passage: int, version: int, kind: Literal["original", "draft"], request: Request):
+    """Audition one immutable, validated snapshot without opening or changing the job."""
+    if request.headers.get("sec-fetch-site") in {"same-site", "cross-site"}:
+        raise HTTPException(403, "Play this passage in Scora.")
+    job = stored(key)
+    if not 0 <= passage < len(job.passages):
+        raise HTTPException(404, "Passage unavailable.")
+    part = job.passages[passage]
+    if len(part.readers) != job.options.listeners or not all(r.versions for r in part.readers):
+        raise HTTPException(409, "Waiting for the independent drafts.")
+    versions = part.readers[0].versions
+    if not 0 <= version < len(versions):
+        raise HTTPException(404, "Draft unavailable.")
+    start, end = round(part.start * audio.SR), round(part.end * audio.SR)
+    if start < 0 or not 0 < end - start <= astra.WINDOW * audio.SR:
+        raise HTTPException(422, "Invalid passage length.")
+    output = BytesIO()
+    try:
+        if kind == "original":
+            rate, pcm = wavfile.read(directory(key) / "audio.wav", mmap=True)
+            if rate != audio.SR or end > len(pcm):
+                raise ValueError
+            wavfile.write(output, rate, pcm[start:end])
+        else:
+            astra.render(versions[version].draft, job.tracks, part.end - part.start, output)
+    except (OSError, ValueError, EOFError):
+        raise HTTPException(422, "Unable to play this passage.") from None
+    return Response(
+        output.getvalue(),
+        media_type="audio/wav",
+        headers={"Cache-Control": "no-store", "Cross-Origin-Resource-Policy": "same-origin"},
+    )
 
 
 class Permission(Record):

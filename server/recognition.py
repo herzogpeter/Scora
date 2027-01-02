@@ -140,6 +140,9 @@ def separate_tracks(isolated, roster, tuning, length, progress, folder):
         signal = signal[:length]
         if folder:
             audio.save_wav(folder / ("part-" + track.id + ".wav"), signal)
+        # A selected instrument can rest through the entire test excerpt.
+        if np.max(abs(signal)) < 1e-5:
+            continue
 
         def update(percent, message, name=track.name):
             progress(percent, f"{name} · {message}")

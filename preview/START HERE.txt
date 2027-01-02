@@ -1,4 +1,4 @@
-SCORA   /   Passage corrections   /   Development preview
+SCORA   /   First Listen   /   Development preview
 
 Extract the entire ZIP into a writable folder. The preview runs locally and
 opens in your normal web browser. Local works without an AI account.
@@ -22,7 +22,7 @@ GET STARTED
 TRANSCRIBE YOUR OWN RECORDING
 
 The preview opens Ensembles. Choose a recording profile and a file you
-have permission to use. Start with a 10–20 second selected passage.
+have permission to use. Choose Test my settings to try a busy section.
 Local works on this device. Quick tries one independent Astra reading.
 Studio adds deeper review and an optional second opinion. Meticulous
 is experimental and compares multiple independent readings.
@@ -33,6 +33,19 @@ send it. This uses your signed-in Codex account and AI allowance. Check
 your account's usage settings first. Live Astra access and transcription
 quality on your own recordings are unverified. The maximum selection
 for these modes is five minutes. Use Local if Astra is unavailable.
+
+FIRST LISTEN
+
+Try 15 or 20 seconds in any mode. Enter the start in seconds from the
+beginning of the file. Local tests create no project. Astra tests need
+separate approval and count toward your allowance.
+
+Play original and Play draft start at the same point. The draft uses
+simple tones. In Astra modes you can listen while review continues once
+all independent first drafts for that passage are saved. What we heard
+explains timing and note checks for this excerpt only. Listeners can
+make the same mistake. Back to settings keeps your file and selection.
+The full run starts fresh and requires separate approval for Astra.
 
 FIX A PASSAGE
 
