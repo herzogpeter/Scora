@@ -51,7 +51,7 @@ export function EnsemblePlayer({ ctx }: { ctx: EnsembleContext }) {
   }
   useEffect(() => {
     function interrupt(e: Event) {
-      if ((e as CustomEvent).detail === 'recording') stop()
+      if (['recording', 'passage'].includes((e as CustomEvent).detail)) stop()
     }
     window.addEventListener('scora-play', interrupt)
     return () => {

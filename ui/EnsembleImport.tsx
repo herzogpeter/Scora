@@ -4,6 +4,7 @@ import type { Profile, EnsembleScore, Track } from './ensembleTypes'
 import { json, keys } from './model'
 import { LaterAnchor, readClock } from './RecordingClock'
 import './ensembleAudio.css'
+import { ModePicker, RemoteSettings, Sessions, prepareAstra, type Job, type Mode } from './AstraDesk'
 
 const acceptedAudio = 'audio/*,video/*,.aif,.aiff,.flac,.ogg,.m4a'
 const sectionOptions = [
@@ -132,9 +133,17 @@ function OrchestraParts({
   )
 }
 export function EnsembleImport({ profiles, busy, launch }: Props) {
+  const [mode, setMode] = useState<Mode>('local')
+  const [range, selectRange] = useState(false)
+  const [job, setJob] = useState<Job>()
+  const [preparing, prepare] = useState(false)
+  const [problem, notice] = useState('')
+  const local = mode === 'local'
   const [decoders, load] = useState<Decoders>()
   const [error, fail] = useState('')
   const [progress, report] = useState<Progress>()
+  const [localJob, active] = useState('')
+  const [stopping, stop] = useState(false)
   const [file, choose] = useState<File>()
   const [title, name] = useState('')
   const [chosen, select] = useState('')
@@ -161,7 +170,7 @@ export function EnsembleImport({ profiles, busy, launch }: Props) {
       : profile.tracks
     : []
   const picked = selected.map((t) => t.id)
-  const useIsolated = orchestra && isolated
+  const useIsolated = local && orchestra && isolated
   const unfilled = useIsolated ? picked.filter((id) => !stems[id]?.size).length : 0
   const missing = orchestra && (!picked.length || unfilled > 0)
   const canSplit = Boolean(profile && decoders?.split.includes(profile.id))
@@ -169,14 +178,25 @@ export function EnsembleImport({ profiles, busy, launch }: Props) {
     e.preventDefault()
     if (!profile || !file || busy || missing) return
     const form = new FormData(e.currentTarget)
+    const quick = (e.nativeEvent as SubmitEvent).submitter?.getAttribute('name') === 'quick'
     form.set('file', file)
     form.set('profile', profile.id)
-    form.set('section_mode', orchestra && !useIsolated ? sectionMode.key : 'mix')
+    form.set('section_mode', orchestra && !useIsolated && !quick ? sectionMode.key : 'mix')
     if (orchestra) form.set('parts', JSON.stringify(picked))
     if (useIsolated) for (const id of picked) form.append('isolated', stems[id])
     form.set('title', title.trim() || 'Untitled recording')
-    form.set('split', String(!!(separate && canSplit && decoders?.demucs)))
+    form.set('split', String(!!(!quick && separate && canSplit && decoders?.demucs)))
     if (estimate) form.set('tuning', '0')
+    if (mode !== 'local') {
+      if (preparing || job) return
+      prepare(true)
+      notice('')
+      void prepareAstra(mode, form, orchestra ? picked : undefined)
+        .then(setJob)
+        .catch((e) => notice(e.message))
+        .finally(() => prepare(false))
+      return
+    }
     void launch(async () => {
       for (const [key, value] of Object.entries(readClock(form))) form.set(key, String(value))
       const extra = useIsolated ? picked.reduce((total, id) => total + stems[id].size, 0) : 0
@@ -184,6 +204,7 @@ export function EnsembleImport({ profiles, busy, launch }: Props) {
       report({ percent: 0, message: 'Opening recording…' })
       try {
         const { id } = await json<{ id: string }>('ensemble/import', { method: 'POST', body: form })
+        active(id)
         while (true) {
           const task = await json<Progress>('ensemble/jobs/' + id, { cache: 'no-store' })
           if (task.error) throw Error(task.error)
@@ -193,6 +214,8 @@ export function EnsembleImport({ profiles, busy, launch }: Props) {
         }
       } finally {
         report(undefined)
+        active('')
+        stop(false)
       }
     })
   }
@@ -206,7 +229,7 @@ export function EnsembleImport({ profiles, busy, launch }: Props) {
         <p role="alert">{error}</p>
       ) : (
         <form onSubmit={send}>
-          <fieldset disabled={busy || !profile}>
+          <fieldset disabled={busy || !profile || preparing || !!job}>
             <div className="lib-form">
               <label>
                 Recording profile
@@ -248,10 +271,43 @@ export function EnsembleImport({ profiles, busy, launch }: Props) {
             <p>
               {profile?.description} {!orchestra && profile?.tracks.map((t) => t.name).join(' · ')}
             </p>
+            <div className="lib-form">
+              <ModePicker
+                mode={mode}
+                change={(m) => {
+                  setMode(m)
+                  notice('')
+                }}
+              />
+              <label>
+                Audio scope
+                <select
+                  aria-label="Audio scope"
+                  value={range ? 'clip' : 'all'}
+                  onChange={(e) => selectRange(e.target.value === 'clip')}
+                >
+                  <option value="all">Whole recording</option>
+                  <option value="clip">Selected passage</option>
+                </select>
+              </label>
+              {range && (
+                <>
+                  <label>
+                    Start · s
+                    <input type="number" step="any" name="clip_start" defaultValue={0} min={0} required />
+                  </label>
+                  <label>
+                    End · s<input type="number" step="any" name="clip_end" min={0.25} max={1800} required />
+                  </label>
+                </>
+              )}
+            </div>
+            {range && <p>Only this excerpt is kept in the new score. Its clock starts at zero.</p>}
+            {local && <p>On this computer · no account or AI allowance required.</p>}
             {orchestra && (
               <>
                 <OrchestraParts tracks={profile.tracks} extras={extras} parts={picked} change={changeParts} />
-                {!isolated && (
+                {local && !isolated && (
                   <div className="lib-form">
                     <label>
                       Instrument model
@@ -267,7 +323,7 @@ export function EnsembleImport({ profiles, busy, launch }: Props) {
                     </p>
                   </div>
                 )}
-                {!isolated && (
+                {local && !isolated && (
                   <div className="lib-form">
                     <label>
                       Section separation
@@ -292,136 +348,195 @@ export function EnsembleImport({ profiles, busy, launch }: Props) {
                     </p>
                   </div>
                 )}
-                <div className="ens-stems">
-                  <label className="ens-stems-switch">
-                    <input
-                      type="checkbox"
-                      checked={isolated}
-                      onChange={(e) => setIsolated(e.target.checked)}
-                    />
-                    Use separate recordings for every selected part
-                  </label>
-                  {isolated && (
-                    <>
-                      <p>
-                        Choose the full mix above for timing. Include leading silence so each part starts with
-                        the mix and matches its length within 80 ms. The combined upload limit is 1 GiB.
-                      </p>
-                      <div className="ens-stem-files">
-                        {selected.map((t) => (
-                          <label key={t.id} className="outlined lib-file">
-                            <b>{t.name}</b>
-                            <span title={stems[t.id]?.name}>{stems[t.id]?.name ?? 'Choose file'}</span>
-                            <input
-                              type="file"
-                              aria-label={t.name + ' recording'}
-                              accept={acceptedAudio}
-                              onChange={(e) => {
-                                const upload = e.target.files?.[0]
-                                if (upload) attach((old) => ({ ...old, [t.id]: upload }))
-                                e.target.value = ''
-                              }}
-                            />
-                          </label>
-                        ))}
-                      </div>
-                      {picked.length > 0 && (
-                        <p role="status">
-                          {unfilled
-                            ? unfilled + ' missing part ' + (unfilled === 1 ? 'recording' : 'recordings')
-                            : 'All parts attached'}
-                          {!file && ' · Full mix required'}
+                {local && (
+                  <div className="ens-stems">
+                    <label className="ens-stems-switch">
+                      <input
+                        type="checkbox"
+                        checked={isolated}
+                        onChange={(e) => setIsolated(e.target.checked)}
+                      />
+                      Use separate recordings for every selected part
+                    </label>
+                    {isolated && (
+                      <>
+                        <p>
+                          Choose the full mix above for timing. Include leading silence so each part starts
+                          with the mix and matches its length within 80 ms. The combined upload limit is 1
+                          GiB.
                         </p>
-                      )}
-                    </>
-                  )}
-                </div>
+                        <div className="ens-stem-files">
+                          {selected.map((t) => (
+                            <label key={t.id} className="outlined lib-file">
+                              <b>{t.name}</b>
+                              <span title={stems[t.id]?.name}>{stems[t.id]?.name ?? 'Choose file'}</span>
+                              <input
+                                type="file"
+                                aria-label={t.name + ' recording'}
+                                accept={acceptedAudio}
+                                onChange={(e) => {
+                                  const upload = e.target.files?.[0]
+                                  if (upload) attach((old) => ({ ...old, [t.id]: upload }))
+                                  e.target.value = ''
+                                }}
+                              />
+                            </label>
+                          ))}
+                        </div>
+                        {picked.length > 0 && (
+                          <p role="status">
+                            {unfilled
+                              ? unfilled + ' missing part ' + (unfilled === 1 ? 'recording' : 'recordings')
+                              : 'All parts attached'}
+                            {!file && ' · Full mix required'}
+                          </p>
+                        )}
+                      </>
+                    )}
+                  </div>
+                )}
               </>
             )}
-            <div className="lib-form ens-import-options">
-              <label>
-                Key
-                <select name="key" defaultValue="C major">
-                  {[...keys, 'Cb major'].map((k) => (
-                    <option key={k}>{k}</option>
-                  ))}
-                </select>
-              </label>
-              <label>
-                Meter
-                <input name="meter" required defaultValue="4/4" maxLength={5} />
-              </label>
-              <label>
-                Tempo · BPM
-                <input name="bpm" type="number" placeholder="Detect" step="any" min={25} max={240} />
-              </label>
-              <label>
-                A4 · Hz
-                <input
-                  name="tuning"
-                  disabled={estimate}
-                  type="number"
-                  required
-                  defaultValue={440}
-                  step="any"
-                  min={300}
-                  max={550}
-                />
-              </label>
-              <label>
-                Divisions per ♩
-                <input name="subdivision" type="number" required defaultValue={4} min={1} max={32} />
-              </label>
-              <label>
-                First bar · s
-                <input name="first" type="number" required defaultValue={0} min={0} max={1800} step="any" />
-              </label>
-            </div>
-            <div className="lib-form ens-import-options">
-              <label className="ens-inline">
-                <input
-                  type="checkbox"
-                  checked={estimate}
-                  onChange={(e) => estimateTuning(e.target.checked)}
-                />
-                Estimate tuning near A440
-              </label>
-              {fit && <LaterAnchor />}
-            </div>
-            <div className="lib-form ens-import-options">
-              <label className="ens-inline">
-                <input
-                  type="checkbox"
-                  name="align"
-                  checked={fit}
-                  onChange={(e) => fitBeats(e.target.checked)}
-                />
-                Align to recorded attacks
-              </label>
-              {canSplit && (
-                <label className="ens-inline">
-                  <input
-                    type="checkbox"
-                    checked={separate}
-                    disabled={!decoders?.demucs}
-                    onChange={(e) => split(e.target.checked)}
-                  />
-                  {decoders?.demucs ? 'Separate with Demucs' : 'Install Demucs for separation'}
-                </label>
-              )}
-              <button className="primary end" disabled={!file || !profile || missing} type="submit">
-                <AudioLines /> Transcribe
-              </button>
-            </div>
+            {mode !== 'local' ? (
+              <>
+                <RemoteSettings mode={mode} key={mode} />
+                <div className="lib-form">
+                  <button type="submit" className="primary" disabled={!file || missing}>
+                    {preparing ? 'Preparing…' : 'Prepare locally'}
+                  </button>
+                  <p>Up to five minutes. For a longer take choose a passage or use Local.</p>
+                </div>
+              </>
+            ) : (
+              <>
+                <div className="lib-form ens-import-options">
+                  <label>
+                    Local limit · min
+                    <input name="local_minutes" type="number" min={1} max={480} required defaultValue={60} />
+                  </label>
+                  <label>
+                    Key
+                    <select name="key" defaultValue="C major">
+                      {[...keys, 'Cb major'].map((k) => (
+                        <option key={k}>{k}</option>
+                      ))}
+                    </select>
+                  </label>
+                  <label>
+                    Meter
+                    <input name="meter" required defaultValue="4/4" maxLength={5} />
+                  </label>
+                  <label>
+                    Tempo · BPM
+                    <input name="bpm" type="number" placeholder="Detect" step="any" min={25} max={240} />
+                  </label>
+                  <label>
+                    A4 · Hz
+                    <input
+                      name="tuning"
+                      disabled={estimate}
+                      type="number"
+                      required
+                      defaultValue={440}
+                      step="any"
+                      min={300}
+                      max={550}
+                    />
+                  </label>
+                  <label>
+                    Divisions per ♩
+                    <input name="subdivision" type="number" required defaultValue={4} min={1} max={32} />
+                  </label>
+                  <label>
+                    First bar · s
+                    <input
+                      name="first"
+                      type="number"
+                      required
+                      defaultValue={0}
+                      min={0}
+                      max={1800}
+                      step="any"
+                    />
+                  </label>
+                </div>
+                <div className="lib-form ens-import-options">
+                  <label className="ens-inline">
+                    <input
+                      type="checkbox"
+                      checked={estimate}
+                      onChange={(e) => estimateTuning(e.target.checked)}
+                    />
+                    Estimate tuning near A440
+                  </label>
+                  {fit && <LaterAnchor />}
+                </div>
+                <div className="lib-form ens-import-options">
+                  <label className="ens-inline">
+                    <input
+                      type="checkbox"
+                      name="align"
+                      checked={fit}
+                      onChange={(e) => fitBeats(e.target.checked)}
+                    />
+                    Align to recorded attacks
+                  </label>
+                  {canSplit && (
+                    <label className="ens-inline">
+                      <input
+                        type="checkbox"
+                        checked={separate}
+                        disabled={!decoders?.demucs}
+                        onChange={(e) => split(e.target.checked)}
+                      />
+                      {decoders?.demucs ? 'Separate with Demucs' : 'Install Demucs for separation'}
+                    </label>
+                  )}
+                  <button className="primary end" disabled={!file || !profile || missing} type="submit">
+                    <AudioLines /> Transcribe
+                  </button>
+                  {orchestra && !useIsolated && sectionMode.key !== 'mix' && (
+                    <button className="outlined" name="quick" type="submit" disabled={!file || missing}>
+                      Draft from mix only
+                    </button>
+                  )}
+                </div>
+                <p>
+                  Analysis stays on this computer. Compare the recording with the draft under Notes.
+                  {orchestra &&
+                    !useIsolated &&
+                    sectionMode.key !== 'mix' &&
+                    ' Draft from mix only skips section separation.'}
+                </p>
+              </>
+            )}
           </fieldset>
           {progress && (
             <div role="status" className="ens-progress">
               <progress max={100} value={progress.percent} />
               {progress.message} · {Math.round(progress.percent)}%
+              {localJob && (
+                <button
+                  type="button"
+                  className="link"
+                  disabled={stopping}
+                  onClick={() => {
+                    stop(true)
+                    void json('ensemble/jobs/' + localJob + '/stop', { method: 'POST' }).catch((e) => {
+                      stop(false)
+                      notice(e.message)
+                    })
+                  }}
+                >
+                  {stopping ? 'Stopping at next step…' : 'Stop transcription'}
+                </button>
+              )}
             </div>
           )}
         </form>
       )}
+      {problem && <p role="alert">{problem}</p>}
+      <Sessions initial={job} launch={launch} close={() => setJob(undefined)} />
     </section>
   )
 }

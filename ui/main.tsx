@@ -128,7 +128,7 @@ function Studio({
   const [undo, past] = useState<Project[]>([]),
     [redo, future] = useState<Project[]>([])
   const [menu, menuTo] = useState<Menu>(''),
-    [modal, dialog] = useState<Dialog>('')
+    [modal, dialog] = useState<Dialog>(() => (window.location.hash === '#ensembles' ? 'ensemble' : ''))
   const [editing, index] = useState(0)
   const [reviewOpen, setReviewOpen] = useState(false)
   const [zoom, magnify] = useState(100),

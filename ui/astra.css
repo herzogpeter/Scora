@@ -1,0 +1,89 @@
+.astra,
+.astra-version {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-size: 13px;
+  line-height: 1.45;
+}
+.astra small,
+.astra p {
+  color: var(--muted);
+  font-size: 12px;
+}
+.astra details > *:not(summary) {
+  margin-top: 10px;
+}
+.astra summary {
+  color: var(--accent);
+  cursor: pointer;
+}
+.astra details > small {
+  display: block;
+}
+.astra-job,
+.astra-version {
+  margin-top: 10px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  padding: 12px;
+  background: #b4a0ff08;
+}
+.astra strong {
+  font-weight: 550;
+}
+.astra button {
+  white-space: normal;
+  text-align: left;
+  min-width: 0;
+}
+.astra .link {
+  color: var(--accent);
+  justify-self: start;
+  font-size: 13px;
+}
+.astra [role='alert'] {
+  color: #ffa2b4;
+}
+.astra [role='status'] {
+  color: #88d4bb;
+}
+.astra-line {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  align-items: end;
+}
+.astra-line label {
+  flex: 1;
+  min-width: 95px;
+}
+.astra-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+  gap: 12px;
+}
+.ens label.astra-check,
+.lib-body label.astra-check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+}
+.ens .astra-check input,
+.lib-body .astra-check input {
+  margin: 0;
+  width: 15px;
+  height: 15px;
+  min-height: 0;
+  flex: none;
+  accent-color: var(--accent);
+}
+.lib-body .astra input[type='file'] {
+  padding-block: 7px;
+}
+.ens .astra input[type='number'] {
+  width: 100%;
+}

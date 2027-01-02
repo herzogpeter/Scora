@@ -7,7 +7,7 @@ from .ensemble import EnsembleScore
 from .ensemble_export import PPQ, _performed
 
 
-def plan(score: EnsembleScore) -> dict:
+def plan(score: EnsembleScore, *, identities=False, sustain=True) -> dict:
     """Schedule sounding pitches in absolute seconds. Preserve pickup and trailing silence."""
     piano = {track.id for track in score.tracks if track.family == "piano"}
     events, pedals, boundaries = [], [], []
@@ -35,6 +35,8 @@ def plan(score: EnsembleScore) -> dict:
                     technique=n.technique,
                     start=onset,
                 )
+                if identities:
+                    event.update(id=n.id, voice=n.voice)
                 events.append(event)
             event["end"] = max(onset + 1, end)
             if n.tie:
@@ -61,7 +63,7 @@ def plan(score: EnsembleScore) -> dict:
             ups.append(z)
     for event in events:
         end = event["end"]
-        if event["track"] in piano:
+        if sustain and event["track"] in piano:
             i = bisect_right(downs, end) - 1
             if i >= 0:
                 end = max(end, ups[i])

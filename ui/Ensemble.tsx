@@ -1,5 +1,5 @@
 import { flushSync } from 'react-dom'
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { ChevronLeft, ChevronRight, Undo2, Redo2, Plus, X, ArrowLeft, Trash2, Save } from 'lucide-react'
 import { colors, clamp, request, send } from './model'
 import { lengthOf, type EnsembleScore, type EnsembleNote, type Track, type Measure } from './ensembleTypes'
@@ -8,17 +8,25 @@ import './ensemble.css'
 import { double, extract, section } from './ensembleSections'
 import { SamplePanel } from './SamplePanel'
 import { loadSamples } from './sampleLibrary'
+import { correctTie, tieIndex } from './ensembleTies'
+import { DraftDesk } from './DraftDesk'
 import { EnsembleAssist } from './EnsembleAssist'
+import { barAt } from './passageTiming'
 import { EnsembleRhythm } from './EnsembleRhythm'
 
 export type EnsembleContext = {
   score: EnsembleScore
   index: number
+  revision: number
+  dirty: boolean
+  replace: (score: EnsembleScore) => void
   reviewing?: boolean
   playhead?: (quarter: number | null) => void
+  passageTime?: RefObject<((seconds: number | null) => void) | null>
   update: (score: EnsembleScore) => void
   go: (index: number) => void
   select: (track: string, id?: string) => void
+  openNotes: (index: number, track: string, id: string | null) => void
   track: Track
   note?: EnsembleNote
   warn: (message: string) => void
@@ -158,6 +166,10 @@ export function Ensemble({ initial, onExit, onSave, toolbar, belowToolbar, revie
     bar = score.bars[index],
     length = lengthOf(bar.meter)
   const note = bar.notes.find((n) => n.id === selected)
+  const ties = useMemo(() => tieIndex(score.bars), [score.bars])
+  const chain = ties.get(selected)
+  const [linkTie, setLinkTie] = useState(false)
+  useEffect(() => setLinkTie(false), [selected])
   const track = score.tracks.find((t) => t.id === (note?.track ?? part)) ?? score.tracks[0]
   const notes = bar.notes
     .filter((n) => n.track === track.id)
@@ -180,13 +192,22 @@ export function Ensemble({ initial, onExit, onSave, toolbar, belowToolbar, revie
     setScore(next)
     warn('')
   }
+  function replace(next: EnsembleScore) {
+    setCursor(barAt(next, bar.start))
+    setSelected('')
+    update(next)
+  }
   function undo(redo = false) {
     const source = redo ? future : past
     if (!source.length) return
     const next = source.at(-1)!
     ;(redo ? setFuture : setPast)(source.slice(0, -1))
     ;(redo ? setPast : setFuture)((stack) => [...stack, score])
-    setScore(next)
+    if (score.bars.length !== next.bars.length || next.bars[index]?.start !== bar.start) {
+      setCursor(barAt(next, bar.start))
+      setSelected('')
+    }
+    setScore(next.revision === saved.revision ? next : { ...next, revision: saved.revision })
     warn('')
   }
   function go(i: number) {
@@ -197,6 +218,12 @@ export function Ensemble({ initial, onExit, onSave, toolbar, belowToolbar, revie
     setPart(id)
     setSelected(n)
     setPanel(n ? 'Notes' : 'Parts')
+  }
+  function openNotes(index: number, track: string, id: string | null) {
+    go(index)
+    setPart(track)
+    setSelected(id ?? '')
+    setPanel('Notes')
   }
   function changeBar(change: Partial<Measure>) {
     const bars = score.bars.slice()
@@ -210,6 +237,7 @@ export function Ensemble({ initial, onExit, onSave, toolbar, belowToolbar, revie
       n.start + n.duration > length + 1e-6 ||
       n.start + n.offset < 0 ||
       n.start + n.offset >= length ||
+      n.offset >= n.duration ||
       n.tuplet === 1
     )
       return warn('Keep the note inside the bar. Use 0 for ordinary timing, or 2–32 for a tuplet.')
@@ -217,6 +245,19 @@ export function Ensemble({ initial, onExit, onSave, toolbar, belowToolbar, revie
     if (changes.track || (changes.pitch !== undefined && changes.fret === undefined)) {
       n.string = null
       n.fret = null
+    }
+    if (
+      linkTie &&
+      chain &&
+      (n.pitch !== note.pitch || n.track !== note.track || n.voice !== note.voice || n.cents !== note.cents)
+    ) {
+      try {
+        update(correctTie(score, note, n, chain))
+        setPart(n.track)
+      } catch (e) {
+        warn((e as Error).message)
+      }
+      return
     }
     setPart(n.track)
     changeBar({ notes: bar.notes.map((m) => (m.id === n.id ? n : m)) })
@@ -335,6 +376,7 @@ export function Ensemble({ initial, onExit, onSave, toolbar, belowToolbar, revie
       warn((e as Error).message)
     }
   }
+  const passageTime = useRef<((seconds: number | null) => void) | null>(null)
   const marker = useRef<SVGLineElement>(null)
   function playhead(q: number | null) {
     const line = marker.current
@@ -343,9 +385,25 @@ export function Ensemble({ initial, onExit, onSave, toolbar, belowToolbar, revie
     const x = 203 + ((Number(line.dataset.width) - 247) * (q ?? 0)) / length
     line.setAttribute('transform', 'translate(' + x + ',0)')
   }
-  const ctx = { playhead, score, index, track, note, go, select, update, warn }
+  const ctx = {
+    replace,
+    revision: saved.revision,
+    dirty,
+    playhead,
+    passageTime,
+    score,
+    index,
+    track,
+    note,
+    go,
+    select,
+    openNotes,
+    update,
+    warn,
+  }
   useEffect(() => {
     function key(e: KeyboardEvent) {
+      if (document.querySelector('.ens-reading-dialog[open]')) return
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 's') {
         e.preventDefault()
         flushSync(() => (document.activeElement as HTMLElement)?.blur())
@@ -384,7 +442,7 @@ export function Ensemble({ initial, onExit, onSave, toolbar, belowToolbar, revie
           e.target instanceof HTMLInputElement &&
           e.target.type === 'number' &&
           e.target.closest('.ens-panel') &&
-          !e.target.closest('.ens-rhythm')
+          !e.target.closest('.ens-rhythm, .astra')
         )
           draft(true)
       }}
@@ -566,7 +624,15 @@ export function Ensemble({ initial, onExit, onSave, toolbar, belowToolbar, revie
                 }}
               />
             )}
-            {panel === 'Rhythm' && <EnsembleRhythm ctx={ctx} key={index} />}
+            {panel === 'Rhythm' && <EnsembleRhythm ctx={ctx} />}
+            {panel === 'Notes' && score.audio && (
+              <DraftDesk
+                ties={ties}
+                ctx={ctx}
+                rhythm={() => setPanel('Rhythm')}
+                closer={() => setPanel('Assist')}
+              />
+            )}
             {(panel === 'Parts' || panel === 'Notes') && (
               <>
                 <label>
@@ -624,6 +690,28 @@ export function Ensemble({ initial, onExit, onSave, toolbar, belowToolbar, revie
                             <Trash2 />
                           </button>
                         </h2>
+                        {chain &&
+                          (chain.at(-1)!.note.tie ? (
+                            <small role="alert">
+                              Unmatched tie. Check the next note before changing this fragment.
+                            </small>
+                          ) : (
+                            <div className="ens-reading">
+                              <label className="ens-check">
+                                <input
+                                  type="checkbox"
+                                  checked={linkTie}
+                                  onChange={(e) => setLinkTie(e.target.checked)}
+                                />
+                                Edit whole tie · {chain.length} fragments
+                              </label>
+                              <small>
+                                {linkTie
+                                  ? 'Pitch, cents, voice and staff changes will update and pin all fragments, including any existing pins.'
+                                  : 'Editing a single fragment can break the tie.'}
+                              </small>
+                            </div>
+                          ))}
                         <InstrumentEvidence
                           note={note}
                           tracks={score.tracks}

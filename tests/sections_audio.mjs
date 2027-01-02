@@ -17,7 +17,12 @@ for (let i = 0; i < rate * duration; i++) {
   const signal = Math.sin(2 * Math.PI * 440 * t) + 0.52 * Math.sin(2 * Math.PI * 147 * t)
   wav.writeInt16LE(Math.round(13000 * env * signal), 44 + 2 * i)
 }
-const browser = await chromium.launch({ channel: process.env.PW_CHANNEL || 'chrome', headless: true })
+const browser = await chromium.launch({
+  ...(process.env.PW_EXECUTABLE
+    ? { executablePath: process.env.PW_EXECUTABLE }
+    : { channel: process.env.PW_CHANNEL || 'chrome' }),
+  headless: true,
+})
 try {
   const page = await browser.newPage()
   const errors = []
@@ -51,14 +56,14 @@ try {
     modes.push(data.match(/name="section_mode"\r\n\r\n(\w+)/)[1])
     return route.continue()
   })
-  const upload = async () => {
+  const upload = async (action = 'Transcribe') => {
     await field('Choose ensemble recording').setInputFiles({
       name: 'calibration.wav',
       mimeType: 'audio/wav',
       buffer: wav,
     })
     await field('Tempo · BPM').fill('120')
-    await click('Transcribe')
+    await click(action)
     await page.locator('.ens-title').waitFor({ timeout: 25000 })
   }
   await upload()
@@ -103,9 +108,9 @@ try {
   await field('Order acoustic evidence').selectOption('pitch')
   await click('Library')
   await profile.selectOption('orchestra')
-  await mode.selectOption('mix')
+  await mode.selectOption('fused')
   const mixSources = page.waitForResponse('**/api/ensemble/sources/*', { timeout: 25000 })
-  await upload()
+  await upload('Draft from mix only')
   const files = await (await mixSources).json()
   assert(files.includes('audio.wav'))
   assert(!files.some((file) => file.startsWith('section-')))

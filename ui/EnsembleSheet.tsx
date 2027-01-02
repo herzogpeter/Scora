@@ -93,7 +93,7 @@ export function EnsembleSheet({
   const len = lengthOf(bar.meter)
   const flat = /^(?:[A-G]b |F major|[CDFG] minor)/.test(bar.key)
   const unit = [...new Set(bar.notes.map((n) => n.start))].sort((a, b) => a - b)
-  const width = Math.max(available, 540, 224 + unit.length * 34)
+  const width = Math.max(available, 540, 224 + unit.length * 34, 247 + Number(bar.meter.split('/')[0]) * 20)
   const x = (start: number) => 203 + ((width - 247) * start) / len
   let height = 15
   const rows = tracks.map((track) => {
@@ -129,6 +129,23 @@ export function EnsembleSheet({
         height={height + 12}
         aria-label="Ensemble score"
       >
+        <g className="ens-beats" pointerEvents="none">
+          {Array.from({ length: Number(meter[0]) }, (_, i) => {
+            const at = x((i * len) / Number(meter[0]))
+            return (
+              <g key={i}>
+                <path
+                  d={'M' + at + ' 15V' + height}
+                  stroke={i ? '#766f6126' : '#7752b855'}
+                  strokeDasharray="2 5"
+                />
+                <text className="ens-hint" x={at} y={12} textAnchor="middle" fontWeight={i ? 400 : 700}>
+                  {i + 1}
+                </text>
+              </g>
+            )
+          })}
+        </g>
         {bar.chords.map((c, i) => (
           <text key={i} x={x(c.start)} y={28} className="ens-lyric" fontWeight="600">
             {c.symbol}

@@ -1,11 +1,15 @@
 """Ensemble projects have separate storage, optimistic locking and a safe import boundary."""
 
+import json
 import re
 import shutil
 import threading
+import wave
+from io import BytesIO
 from pathlib import Path
+from typing import Literal
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import FileResponse, Response
 from pydantic import Field, ValidationError
 
@@ -13,7 +17,9 @@ from . import audio
 from .arrangement import Arrangement, arrange
 from .ensemble import EnsembleScore, Record, from_aria, uid
 from .music import Project
+from .passage_review import Opinion, Passage
 from .profiles import orchestra_desks
+from .reading import Reading, rewrite
 
 router = APIRouter(prefix="/api/ensemble")
 lock = threading.Lock()
@@ -103,6 +109,40 @@ def copy_aria(pid: str):
     )
 
 
+def _snapshot(folder, score, name):
+    temporary = folder / (name + ".tmp")
+    temporary.write_text(score.model_dump_json(), encoding="utf-8")
+    temporary.replace(folder / (name + ".json"))
+
+
+@router.get("/draft/{pid}/{which}")
+def draft(pid: str, which: Literal["first", "previous"]):
+    with lock:
+        folder = directory(pid)
+        current = read(folder)
+        try:
+            if which == "first" and current.captured:
+                # The detection sidecar predates assignment of the project ID.
+                data = json.loads((folder / "detections.json").read_bytes())["original"]
+                original = EnsembleScore.model_validate(data)
+            else:
+                path = folder / (which + ".json")
+                if which == "first" and not path.exists():
+                    return current
+                original = EnsembleScore.model_validate_json(path.read_bytes())
+        except (KeyError, ValueError, TypeError, OSError):
+            raise HTTPException(404, "No saved draft is available for this choice.") from None
+        return original.model_copy(
+            update=dict(
+                id=current.id,
+                revision=current.revision,
+                audio=current.audio,
+                captured=current.captured,
+                assisted=current.assisted,
+            )
+        )
+
+
 @router.put("/scores/{pid}")
 def update(pid: str, p: EnsembleScore):
     with lock:
@@ -116,6 +156,11 @@ def update(pid: str, p: EnsembleScore):
             or old.assisted != p.assisted
         ):
             raise HTTPException(409, "This score changed elsewhere. Export your JSON before reopening.")
+        # Keep bounded local recovery points, without copying any media or
+        # changing the portable document schema. Save only on explicit Save.
+        if not (folder / "first.json").exists() and not old.captured:
+            _snapshot(folder, old, "first")
+        _snapshot(folder, old, "previous")
         p.revision += 1
         persist(folder, p)
         return p
@@ -196,10 +241,19 @@ def arrange_score(changes: Arrangement):
 
 
 @router.post("/plan")
-def performance_plan(score: EnsembleScore):
+def performance_plan(score: EnsembleScore, start: float | None = None, end: float | None = None):
     from .audition import plan
 
-    return plan(score)
+    if start is None and end is None:
+        return plan(score)
+    if start is None or end is None or not (0 <= start < end and end - start <= 12.000001):
+        raise HTTPException(422, "Choose a comparison interval of up to twelve seconds.")
+    # Filter after resolving the complete chains and pedal spans, otherwise a
+    # window can lose notes still sounding from an earlier bar.
+    events = [e for e in plan(score)["events"] if e["start"] < end and e["end"] > start]
+    if len(events) > 512:
+        raise HTTPException(422, "Choose a passage with at most 512 sounding notes.")
+    return dict(events=events, duration=end - start)
 
 
 class Evidence(Record):
@@ -218,3 +272,75 @@ def inspect_phrase(payload: Evidence):
     if sum(len(b.notes) for b in p.bars[i : i + count]) > 2048:
         raise HTTPException(422, "Check up to 2,048 notes at a time.")
     return evidence(p, directory(p.id), i, count)
+
+
+@router.post("/reading")
+def preview_reading(request: Reading):
+    try:
+        return rewrite(request)
+    except ValidationError as e:
+        raise HTTPException(422, e.errors()[0]["msg"]) from None
+    except ValueError as e:
+        raise HTTPException(422, str(e)) from None
+
+
+@router.get("/excerpt/{pid}")
+def excerpt(pid: str, start: float, end: float):
+    """Read a bounded interval of the local analysis mix for Web Audio comparison."""
+    if not (0 <= start < end <= 86400 and end - start <= 12.000001):
+        raise HTTPException(422, "Select up to twelve seconds of recording.")
+    try:
+        with wave.open(str(directory(pid) / "audio.wav"), "rb") as source:
+            rate = source.getframerate()
+            if source.getnchannels() != 1 or source.getsampwidth() != 2 or rate != audio.SR:
+                raise ValueError
+            first = round(rate * start)
+            source.setpos(first)
+            data = source.readframes(round(rate * end) - first)
+            if not data:
+                raise ValueError
+        result = BytesIO()
+        with wave.open(result, "wb") as clip:
+            clip.setparams((1, 2, rate, 0, "NONE", "not compressed"))
+            clip.writeframes(data)
+        return Response(
+            result.getvalue(), media_type="audio/wav", headers={"Cache-Control": "no-store"}
+        )
+    except (ValueError, EOFError, OSError, wave.Error):
+        raise HTTPException(422, "No local recording in this interval.") from None
+
+
+@router.post("/listen-again")
+async def listen_again(payload: Passage, request: Request):
+    from .passage_review import proposals
+
+    rows = []
+    try:
+        for suggestion in proposals(payload, directory(payload.score.id)):
+            if await request.is_disconnected():
+                return Response(status_code=499)
+            if suggestion:
+                rows.append(suggestion)
+    except (ValueError, OSError, EOFError):
+        raise HTTPException(422, "The local mix is unavailable for this passage.") from None
+    return rows
+
+
+@router.post("/second-draft")
+def second_draft(payload: Opinion):
+    from .passage_review import compare as compare_drafts
+
+    try:
+        return compare_drafts(payload)
+    except ValueError as e:
+        raise HTTPException(422, str(e)) from None
+
+
+@router.post("/raw-draft")
+def raw_recording_draft(payload: Passage):
+    from .passage_review import raw_draft
+
+    try:
+        return raw_draft(payload, directory(payload.score.id))
+    except ValueError as e:
+        raise HTTPException(422, str(e)) from None

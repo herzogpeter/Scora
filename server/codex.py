@@ -84,7 +84,13 @@ class Codex:
         while True:
             msg = await self.read()
             if "method" in msg:
-                if msg["method"] in ("item/completed", "turn/completed", "model/rerouted", "error"):
+                if msg["method"] in (
+                    "item/completed",
+                    "turn/completed",
+                    "model/rerouted",
+                    "error",
+                    "thread/tokenUsage/updated",
+                ):
                     self.pending.append(msg)
                 continue
             if msg.get("id") == self.counter:
@@ -140,7 +146,16 @@ class Codex:
             raise ReviewError("Codex could not open a read-only session.")
         return session["thread"]["id"]
 
+    async def check_allowance(self):
+        """Never opt into credits or switch providers when a window runs out."""
+        result = await self.rpc("account/rateLimits/read", {})
+        limits = result.get("rateLimits") or {}
+        windows = [w for w in (limits.get("primary"), limits.get("secondary")) if w]
+        if not windows or any(w.get("usedPercent", 100) >= 100 for w in windows):
+            raise ReviewError("Included Codex allowance cannot be confirmed. Use Local or retry later.")
+
     async def generate(self, thread, inputs, schema):
+        self.last_tokens = None
         result = await self.rpc(
             "turn/start",
             {
@@ -159,6 +174,10 @@ class Codex:
             if params.get("threadId") != thread or params.get("turnId", turn) != turn:
                 continue
             event = msg.get("method")
+            if event == "thread/tokenUsage/updated" and params.get("turnId") == turn:
+                used = ((params.get("tokenUsage") or {}).get("last") or {}).get("totalTokens")
+                if type(used) is int and used >= 0:
+                    self.last_tokens = used
             if event == "model/rerouted":
                 raise ReviewError(UNAVAILABLE)
             if event == "error" and not params.get("willRetry"):

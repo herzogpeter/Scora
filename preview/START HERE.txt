@@ -1,8 +1,8 @@
-SCORA   /   Baroque and ensemble studio   /   0.3.0
+SCORA   /   Astra-first preview   /   v0.4.0-beta.1
 
 Extract the entire ZIP into a writable folder. The preview runs locally and
-opens in your normal web browser. No GitHub account, Node.js or AI login
-is needed once you have this ZIP.
+opens in your normal web browser. Local works without an AI account.
+This beta uses a separate project folder from the stable preview.
 
 GET STARTED
 
@@ -19,9 +19,24 @@ GET STARTED
    will open the local studio. If it doesn't, open the address printed
    in the terminal. Press Ctrl+C in that terminal to quit.
 
+TRANSCRIBE YOUR OWN RECORDING
+
+The preview opens Ensembles. Choose a recording profile and a file you
+have permission to use. Start with a 10–20 second selected passage.
+Local works on this device. Quick tries one independent Astra reading.
+Studio adds deeper review and an optional second opinion. Meticulous
+is experimental and compares multiple independent readings.
+
+For Astra choose Prepare locally, check the selected audio and limits,
+then authorize the material and choose Start Astra only if you want to
+send it. This uses your signed-in Codex account and AI allowance. Check
+your account's usage settings first. Live Astra access and transcription
+quality on your own recordings are unverified. The maximum selection
+for these modes is five minutes. Use Local if Astra is unavailable.
+
 TRY THE STUDY
 
-Play Ombra di sera, the included 24-bar practice piece. Select an item
+Exit Ensembles to play Ombra di sera, the 24-bar practice piece. Select an item
 under Findings to jump to the music. Loop the bar, compare the recording
 with score playback, edit a note, then try Undo. Export MusicXML or MIDI.
 
@@ -31,11 +46,10 @@ describe rule findings. They do not measure transcription accuracy.
 
 TRY ENSEMBLES
 
-Choose Ensembles in the header. Start with a blank score, make a separate
+Reopen Ensembles in the header. Start with a blank score, make a separate
 copy of the current aria, or choose a recording profile and local file.
 For an orchestra, one mono or stereo recording is enough. Choose the
-playing instruments and desks. Keep Learned and Mix with listening tracks
-for a first pass. Choose a section in the recording menu to hear an
+playing instruments and desks. In Local mode, choose a section in the recording menu to hear an
 estimate. Check quiet lines, unisons and low-confidence assignments.
 If available, you can also supply aligned recordings for each staff.
 

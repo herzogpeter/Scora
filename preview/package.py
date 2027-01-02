@@ -38,7 +38,7 @@ def package():
             data = path.read_bytes()
             if name.endswith(".cmd"):
                 data = data.replace(b"\r\n", b"\n").replace(b"\n", b"\r\n")
-            item = zipfile.ZipInfo("Scora Preview/" + name, (2026, 12, 28, 0, 0, 0))
+            item = zipfile.ZipInfo("Scora Astra Preview/" + name, (2026, 12, 28, 0, 0, 0))
             item.create_system = 3
             item.external_attr = (0o100755 if name.endswith(".command") else 0o100644) << 16
             archive.writestr(item, data, compress_type=zipfile.ZIP_DEFLATED)

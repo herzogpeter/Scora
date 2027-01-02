@@ -1,0 +1,113 @@
+.ens-passage,
+.ens-reading {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 9px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.ens-passage .ens-stack {
+  gap: 5px;
+}
+.ens-passage .outlined {
+  padding: 5px 8px;
+  font-size: 12px;
+  gap: 5px;
+}
+.ens-passage .outlined[aria-pressed='true'] {
+  color: var(--accent);
+  border-color: currentColor;
+}
+.ens-play-progress {
+  height: 3px;
+  background: var(--border);
+}
+.ens-play-progress div {
+  height: 100%;
+  background: var(--accent);
+  transform-origin: left;
+  transform: scaleX(0);
+}
+.ens-ruler {
+  display: grid;
+  grid-template-columns: 64px 1fr;
+  align-items: center;
+}
+.ens-ruler > div {
+  position: relative;
+  height: 22px;
+  border-bottom: var(--line);
+}
+.ens-ruler i {
+  position: absolute;
+  bottom: 0;
+  width: 1px;
+  height: 55%;
+  background: var(--muted);
+}
+.ens-ruler i[data-accent='true'] {
+  height: 100%;
+  width: 3px;
+  background: var(--accent);
+}
+.ens-reading [role='alert'] {
+  color: #ffa2b4;
+}
+.ens-reading [role='status'] {
+  color: #88d4bb;
+}
+.ens-reading summary {
+  font-size: 13px;
+  color: var(--accent);
+  cursor: pointer;
+}
+.ens-reading details > div {
+  margin-top: 10px;
+}
+.ens button.ens-cue {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  text-align: left;
+  white-space: normal;
+  gap: 5px;
+  padding: 9px;
+  border: var(--line);
+  overflow-wrap: anywhere;
+  font-size: 13px;
+}
+.ens button.ens-cue[aria-pressed='true'] {
+  border-color: var(--accent);
+  background: #b4a0ff19;
+}
+.ens-reading .link {
+  font-size: 12px;
+}
+.ens-reading .ens-row button {
+  min-width: 0;
+  padding-inline: 6px;
+  white-space: normal;
+}
+.ens-reading-dialog {
+  margin: auto;
+  color: var(--text);
+  background: var(--surface);
+  border: var(--line);
+  border-radius: 12px;
+  width: min(94vw, 980px);
+  max-height: 90dvh;
+  padding: 20px;
+}
+.ens-reading-dialog::backdrop {
+  background: #0d0c14bb;
+}
+.ens-reading-dialog section {
+  margin-top: 20px;
+}
+.ens-reading-sheet {
+  background: #f9f6ef;
+  color: #201e23;
+  margin-top: 9px;
+  padding-block: 6px;
+  border-radius: 7px;
+  overflow-x: auto;
+}

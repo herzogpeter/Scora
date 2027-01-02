@@ -4,6 +4,8 @@ import json
 import logging
 import shutil
 import subprocess
+import threading
+import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -18,6 +20,9 @@ from .ensemble import Measure, uid
 router = APIRouter(prefix="/api/ensemble")
 worker = ThreadPoolExecutor(max_workers=1)
 jobs = {}
+stops = {}
+finishing = set()
+job_lock = threading.Lock()
 LIMIT = 1024**3
 
 
@@ -33,8 +38,14 @@ def available():
     }
 
 
-def pcm(folder, *, preserve=False):
+def pcm(folder, *, preserve=False, selection=None, limit_seconds=1800):
     target = folder / "recording.f32"
+    trim = ["-t", str(limit_seconds + 1)]
+    if selection:
+        start, end = selection
+        if not 0 <= start < end <= 1800 or end - start < 0.25:
+            raise ValueError("Select at least 0.25 seconds within the recording.")
+        trim = ["-ss", str(start), "-t", str(end - start)]
     subprocess.run(
         [
             shutil.which("ffmpeg") or imageio_ffmpeg.get_ffmpeg_exe(),
@@ -46,8 +57,7 @@ def pcm(folder, *, preserve=False):
             "-i",
             str(folder / "upload"),
             "-vn",
-            "-t",
-            "1801",
+            *trim,
             "-ar",
             str(audio.SR),
             "-ac",
@@ -63,8 +73,7 @@ def pcm(folder, *, preserve=False):
                     "-map_metadata",
                     "-1",
                     "-vn",
-                    "-t",
-                    "1801",
+                    *trim,
                     "-ac",
                     "2",
                     "-c:a",
@@ -81,10 +90,15 @@ def pcm(folder, *, preserve=False):
         stderr=subprocess.DEVNULL,
         timeout=240,
     )
-    if not 0.25 <= target.stat().st_size / (audio.SR * 8) <= 1800:
+    seconds = target.stat().st_size / (audio.SR * 8)
+    if seconds > limit_seconds and limit_seconds < 1800:
+        raise ValueError("Select up to five minutes for Astra or use Local for longer recordings.")
+    if not 0.25 <= seconds <= 1800:
         raise ValueError("Choose a recording between 0.25 seconds and 30 minutes.")
     stereo = np.fromfile(target, dtype="float32").reshape(-1, 2)
     target.unlink()
+    if selection and abs(len(stereo) - round((end - start) * audio.SR)) > 1:
+        raise ValueError("Select an interval entirely inside the recording.")
     y = stereo.mean(axis=1)
     if np.max(abs(y)) < 0.05 * np.max(abs(stereo)):
         # Identical, polarity-inverted channels can cancel in a simple downmix.
@@ -95,16 +109,23 @@ def pcm(folder, *, preserve=False):
 
 
 def analyze(pid, tmp, opts):
+    deadline = time.monotonic() + opts.pop("local_minutes", 60) * 60
+
     def update(percent, message):
+        if pid in stops and stops[pid].is_set():
+            raise ValueError("Local transcription stopped. No draft was published.")
+        if time.monotonic() >= deadline:
+            raise ValueError("Local time limit reached. Try a shorter passage.")
         jobs[pid] = dict(percent=percent, message=message)
 
     try:
         folder = Path(tmp.name)
         update(2, "Reading audio")
-        y, stereo = pcm(folder, preserve=True)
+        selection = opts.pop("selection", None)
+        y, stereo = pcm(folder, preserve=True, selection=selection)
 
         def read_track(part_id):
-            signal, _ = pcm(folder / part_id)
+            signal, _ = pcm(folder / part_id, selection=selection)
             return signal
 
         if opts.pop("multitrack", False):
@@ -117,6 +138,9 @@ def analyze(pid, tmp, opts):
         update(95, "Rendering spectrogram")
         audio.save_wav(folder / "audio.wav", y)
         audio.spectrogram(folder, y, p.tuning)
+        with job_lock:
+            update(99, "Saving local draft")
+            finishing.add(pid)
         saved = studio.create(p, folder)
         jobs[pid] = dict(percent=100, message="Ready", saved=saved.id)
     except ValueError as e:
@@ -127,6 +151,9 @@ def analyze(pid, tmp, opts):
         logging.exception("Ensemble analysis failed")
         jobs[pid] = dict(error="Local analysis failed. Check the model and recording.")
     finally:
+        with job_lock:
+            stops.pop(pid, None)
+            finishing.discard(pid)
         tmp.cleanup()
 
 
@@ -149,11 +176,16 @@ def upload(
     split: bool = Form(False),
     parts: str = Form("", max_length=1024),
     isolated: list[UploadFile] | None = File(None),
+    clip_start: float = Form(0, ge=0, le=1800),
+    clip_end: float = Form(0, ge=0, le=1800),
+    local_minutes: int = Form(60, ge=1, le=480),
 ):
     try:
         Measure(meter=meter, key=key)
     except ValueError:
         raise HTTPException(422, "Invalid key or meter.") from None
+    if (clip_start or clip_end) and not 0.25 <= clip_end - clip_start <= 1800:
+        raise HTTPException(422, "Choose at least 0.25 seconds of recording.")
     if (
         profile not in recognition.PROFILES
         or (section_mode != "mix" and (profile != "orchestra" or isolated))
@@ -191,6 +223,7 @@ def upload(
             if "saved" in jobs[old] or "error" in jobs[old]:
                 jobs.pop(old, None)
         jobs[pid] = dict(percent=0, message="Waiting for the local engine")
+        stops[pid] = threading.Event()
         worker.submit(
             analyze,
             pid,
@@ -211,12 +244,23 @@ def upload(
                 split=split,
                 parts=selection,
                 multitrack=bool(isolated),
+                selection=(clip_start, clip_end) if clip_end else None,
+                local_minutes=local_minutes,
             ),
         )
     except Exception:
         tmp.cleanup()
         raise
     return dict(id=pid)
+
+
+@router.post("/jobs/{pid}/stop")
+def stop_local(pid: str):
+    with job_lock:
+        if pid not in stops or pid in finishing:
+            return dict(stopping=False)
+        stops[pid].set()
+        return dict(stopping=True)
 
 
 @router.get("/jobs/{pid}")

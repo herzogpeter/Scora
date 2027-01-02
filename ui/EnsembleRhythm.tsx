@@ -4,6 +4,7 @@ import type { EnsembleContext } from './Ensemble'
 import { lengthOf, type EnsembleScore } from './ensembleTypes'
 import { json, keys, send } from './model'
 import { LaterAnchor, readClock } from './RecordingClock'
+import { ReadingPanel } from './ReadingPanel'
 import './ensembleRhythm.css'
 
 type Clock = { first: number; bpm: number; meter: string }
@@ -59,7 +60,14 @@ export function EnsembleRhythm({ ctx }: { ctx: EnsembleContext }) {
     divide(0)
     loading(false)
     return () => active.current?.abort()
-  }, [score])
+  }, [score, index])
+  useEffect(() => {
+    from(index + 1)
+    to(index + 1)
+  }, [index, score.bars.length, bar.start, bar.end])
+  useEffect(() => {
+    status('')
+  }, [index])
   const single = first === last && first === index + 1
   const manual = section !== bar.section || JSON.stringify(chords) !== JSON.stringify(bar.chords)
   const changed = {
@@ -115,10 +123,17 @@ export function EnsembleRhythm({ ctx }: { ctx: EnsembleContext }) {
   }
   return (
     <>
+      <ReadingPanel ctx={ctx} pending={manual || !!Object.keys(changed).length || busy} />
       {score.audio && score.captured && (
         <details className="ens-regrid">
           <summary>Refit recording grid</summary>
-          <form className="ens-rhythm" name="regrid" onSubmit={submit} onChange={() => status('')}>
+          <form
+            key={index}
+            className="ens-rhythm"
+            name="regrid"
+            onSubmit={submit}
+            onChange={() => status('')}
+          >
             <fieldset disabled={busy}>
               <small>
                 Rebuild the whole score from stored detections before editing or pinning notes. Undo restores

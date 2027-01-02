@@ -12,7 +12,12 @@ wav.writeUInt32LE(16000, 40)
 for (let i = 0; i < 8000; i++)
   wav.writeInt16LE(Math.round(6000 * Math.sin((2 * Math.PI * 261.63 * i) / 16000)), 44 + i * 2)
 
-const browser = await chromium.launch({ channel: process.env.PW_CHANNEL || 'chrome', headless: true })
+const browser = await chromium.launch({
+  ...(process.env.PW_EXECUTABLE
+    ? { executablePath: process.env.PW_EXECUTABLE }
+    : { channel: process.env.PW_CHANNEL || 'chrome' }),
+  headless: true,
+})
 try {
   const page = await browser.newPage()
   page.setDefaultTimeout(6000)

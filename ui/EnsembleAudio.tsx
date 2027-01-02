@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Pause, Play, Repeat, Minus, Plus, ChevronUp, ChevronDown } from 'lucide-react'
 import type { EnsembleContext } from './Ensemble'
 import { lengthOf } from './ensembleTypes'
+import { pulses } from './passageTiming'
 import { warp } from './ensembleTiming'
 import { clamp, colors, json, position, time } from './model'
 
@@ -39,9 +40,10 @@ export function EnsembleAudio({ ctx }: { ctx: EnsembleContext }) {
   function switchSource(name: string) {
     const p = player.current
     if (!p || name === source) return
+    window.dispatchEvent(new CustomEvent('scora-play', { detail: 'seek' }))
     switching.current = {
       name,
-      at: switching.current?.at ?? (p.readyState ? p.currentTime : seconds),
+      at: switching.current?.at ?? (p.readyState ? p.currentTime : recorded),
       resume: switching.current?.resume ?? !p.paused,
     }
     wait(true)
@@ -49,7 +51,17 @@ export function EnsembleAudio({ ctx }: { ctx: EnsembleContext }) {
     play(false)
     setSource(name)
   }
-  const [seconds, current] = useState(bar.start)
+  const [recorded, current] = useState(bar.start)
+  const [audition, compareAt] = useState<number | null>(null)
+  const seconds = audition ?? recorded
+  useEffect(() => {
+    const target = ctx.passageTime
+    if (!target) return
+    target.current = compareAt
+    return () => {
+      target.current = null
+    }
+  }, [ctx.passageTime])
   const [duration, total] = useState(bars.at(-1)!.end)
   const [playing, play] = useState(false),
     [loop, repeat] = useState(false),
@@ -89,6 +101,7 @@ export function EnsembleAudio({ ctx }: { ctx: EnsembleContext }) {
     mark(t)
   }
   function seek(t: number) {
+    window.dispatchEvent(new CustomEvent('scora-play', { detail: 'seek' }))
     const v = clamp(t, 0, duration)
     if (switching.current) switching.current.at = v
     else if (player.current) player.current.currentTime = v
@@ -119,8 +132,9 @@ export function EnsembleAudio({ ctx }: { ctx: EnsembleContext }) {
       .then(draw)
       .catch(() => draw([]))
     function interrupt(e: Event) {
+      if ((e as CustomEvent).detail === 'seek') return
       interrupted.current = (e as CustomEvent).detail === 'score'
-      if (interrupted.current) {
+      if (interrupted.current || (e as CustomEvent).detail === 'passage') {
         if (switching.current) switching.current.resume = false
         player.current?.pause()
         latest.current.playhead?.(null)
@@ -147,7 +161,7 @@ export function EnsembleAudio({ ctx }: { ctx: EnsembleContext }) {
     const p = player.current!
     let id = 0
     function animate() {
-      if (p !== player.current || switching.current) return
+      if (p !== player.current || switching.current || p.paused) return
       const c = latest.current,
         b = c.score.bars[c.index]
       if (loop && p.currentTime >= Math.min(b.end, p.duration) - 0.006) p.currentTime = b.start
@@ -193,15 +207,17 @@ export function EnsembleAudio({ ctx }: { ctx: EnsembleContext }) {
         {view.map(({ b, i }) => (
           <g key={i}>
             <path stroke="#cdc5ed88" strokeDasharray="4 4" d={'M' + x(b.start) + ' 0v150'} />
-            {b.pulses?.map((pulse, k) => (
-              <path
-                key={k}
-                className="ens-pulse"
-                stroke="#cdc5ed55"
-                strokeDasharray="1 5"
-                d={'M' + x(b.start + pulse * (b.end - b.start)) + ' 18v132'}
-              />
-            ))}
+            {pulses(b)
+              .slice(1)
+              .map(({ at }, k) => (
+                <path
+                  key={k}
+                  className="ens-pulse"
+                  stroke="#cdc5ed55"
+                  strokeDasharray="1 5"
+                  d={'M' + x(at) + ' 18v132'}
+                />
+              ))}
             <text x={x(b.start) + 5} y={15} fill="#fdf7ff" fontSize="12">
               {i + 1}
             </text>

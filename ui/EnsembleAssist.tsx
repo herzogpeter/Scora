@@ -4,6 +4,8 @@ import { json, send } from './model'
 import { lengthOf, type EnsembleNote, type EnsembleScore, type Track } from './ensembleTypes'
 import type { EnsembleContext } from './Ensemble'
 import { pitchName } from './EnsembleSheet'
+import { Revisit } from './AstraDesk'
+import { LocalRevision } from './LocalRevision'
 import { PhraseAssist } from './PhraseAssist'
 import './ensembleAssist.css'
 
@@ -174,6 +176,8 @@ export function EnsembleAssist({ ctx }: { ctx: EnsembleContext }) {
   }
   return (
     <div className="ens-assist">
+      {score.audio && <LocalRevision ctx={ctx} />}
+      {score.audio && <Revisit ctx={ctx} />}
       <h2>
         Below 65%
         <small className="end">

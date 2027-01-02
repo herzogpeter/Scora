@@ -36,6 +36,8 @@ from .regrid import router as regrid_router
 from .rules import evaluate
 from .studio import router as studio_router
 from .study import render_reference, study
+from .transcription import review_lock
+from .transcription import router as transcription_router
 
 pool = ThreadPoolExecutor(max_workers=1)
 jobs = {}
@@ -71,6 +73,7 @@ async def lifespan(app):
 app = FastAPI(lifespan=lifespan)
 app.include_router(editions.router)
 app.include_router(studio_router)
+app.include_router(transcription_router)
 app.include_router(recordings_router)
 app.include_router(regrid_router)
 app.include_router(guide_router)
@@ -302,9 +305,6 @@ def stage_review(payload: ultra.ReviewRequest, review: ultra.Review, selected: l
         return ultra.stage(payload, review, selected)
     except (ultra.ReviewError, ValueError) as error:
         raise HTTPException(422, str(error)) from None
-
-
-review_lock = asyncio.Lock()
 
 
 @app.get("/api/ultra/status")

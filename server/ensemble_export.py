@@ -1,7 +1,8 @@
 """Ensemble interchange. Store concert pitches, write transposed parts and play concert MIDI."""
 
-from collections import defaultdict
+from collections import defaultdict, deque
 from fractions import Fraction
+from heapq import heappop, heappush
 from io import BytesIO
 from itertools import groupby, islice
 from math import log2
@@ -53,11 +54,11 @@ def _name(number, flats=False):
     return name[0], {"": 0, "#": 1, "b": -1}[name[1:]], number // 12 - 1
 
 
-def _collect(score):
+def _collect(score, *, roots=None):
     """Group by staff once. Resolve only matching, contiguous outbound ties."""
     groups = defaultdict(list)
     starts = {}
-    preceding = {}
+    preceding = defaultdict(deque)
     incoming, outgoing = set(), set()
     clock = 0
     for index, bar in enumerate(score.bars):
@@ -65,12 +66,17 @@ def _collect(score):
             start = clock + round(note.start * PPQ)
             end = clock + round((note.start + note.duration) * PPQ)
             key = (note.track, note.voice, note.pitch, note.cents)
-            previous = preceding.pop((*key, start), None)
+            previous = preceding.get((*key, start))
             if previous:
                 incoming.add(note.id)
-                outgoing.add(previous)
+                prior = previous.popleft()
+                outgoing.add(prior)
+                if roots is not None:
+                    roots[note.id] = roots.get(prior, prior)
+                if not previous:
+                    del preceding[(*key, start)]
             if note.tie:
-                preceding[(*key, end)] = note.id
+                preceding[(*key, end)].append(note.id)
             groups[note.track, index].append(note)
         starts[index] = clock
         clock += round(bar.quarters * PPQ)
@@ -96,8 +102,43 @@ def _write_track(file, events, end):
     track.append(MetaMessage("end_of_track", time=max(0, end - position)))
 
 
+def _midi_channels(score, track, groups, starts, roots):
+    """Separate concurrent key presses of one pitch, including across ties."""
+    hits, releases, pieces = [], {}, []
+    percussion = _drums(track)
+    for i, bar in enumerate(score.bars):
+        for note in groups.get((track.id, i), ()):
+            onset = starts[i] + min(
+                _performed(bar, note.start + note.offset), round(bar.quarters * PPQ) - 1
+            )
+            release = max(onset + 1, starts[i] + _performed(bar, note.start + note.duration))
+            root = roots.get(note.id, note.id)
+            if note.id == root:
+                bend = 0
+                if not percussion:
+                    delta = 12 * log2(score.tuning / 440) + note.cents / 100
+                    bend = max(-8192, min(8191, round(8192 * delta / 12)))
+                hits.append((onset, note.pitch, bend, root))
+            releases[root] = release
+            pieces.append((root, note, onset, release))
+
+    # A channel can carry a chord. For a repeated key, reuse a channel only
+    # after its prior key-up. At exact boundaries MIDI writes the off first.
+    occupied, assigned = defaultdict(list), {}
+    for onset, pitch, bend, root in sorted(hits, key=lambda hit: hit[0]):
+        heap = occupied[pitch, bend]
+        lane = heappop(heap)[1] if heap and heap[0][0] <= onset else len(heap)
+        heappush(heap, (releases[root], lane))
+        assigned[root] = (bend, lane)
+    buckets = defaultdict(list)
+    for root, note, onset, release in pieces:
+        buckets[assigned[root]].append((note, onset, release))
+    return buckets or {(0, 0): []}
+
+
 def midi_bytes(score):
-    groups, incoming, outgoing, starts, end = _collect(score)
+    roots = {}
+    groups, incoming, outgoing, starts, end = _collect(score, roots=roots)
     file = MidiFile(type=1, ticks_per_beat=PPQ, charset="utf-8")
     conductor = [(0, 0, MetaMessage("track_name", name=clean_text(score.title)))]
     for i, bar in enumerate(score.bars):
@@ -144,16 +185,8 @@ def midi_bytes(score):
             pedal.append((a, z))
     pitched, drums = 0, 0
     for track in score.tracks:
-        buckets = defaultdict(list)
-        for i, bar in enumerate(score.bars):
-            for note in groups.get((track.id, i), ()):
-                bend = (
-                    0
-                    if _drums(track)
-                    else round(8192 * (12 * log2(score.tuning / 440) + note.cents / 100) / 12)
-                )
-                buckets[max(-8192, min(8191, bend))].append((i, note))
-        for bend, entries in buckets.items() or [(0, [])]:
+        buckets = _midi_channels(score, track, groups, starts, roots)
+        for (bend, _), entries in buckets.items():
             if _drums(track):
                 channel, port = 9, drums
                 drums += 1
@@ -162,7 +195,7 @@ def midi_bytes(score):
                 channel += channel >= 9
                 pitched += 1
             if port > 127:
-                raise ValueError("Too many separate MIDI pitch-bend channels for this score.")
+                raise ValueError("Too many simultaneous unisons or separate pitch bends for MIDI.")
             events = [
                 (0, -4, MetaMessage("track_name", name=clean_text(track.name))),
                 (0, -3, MetaMessage("midi_port", port=port)),
@@ -200,13 +233,7 @@ def midi_bytes(score):
                                 Message("control_change", channel=channel, control=64, value=value),
                             )
                         )
-            for i, note in entries:
-                bar = score.bars[i]
-                onset = min(
-                    starts[i] + _performed(bar, note.start + note.offset),
-                    starts[i] + round(bar.quarters * PPQ) - 1,
-                )
-                release = max(onset + 1, starts[i] + _performed(bar, note.start + note.duration))
+            for note, onset, release in entries:
                 if note.lyric:
                     events.append((onset, 1, MetaMessage("lyrics", text=clean_text(note.lyric))))
                 if note.id not in incoming:
